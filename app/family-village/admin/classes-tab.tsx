@@ -51,6 +51,7 @@ export default function ClassesTab({ actorUserId }: { actorUserId: string }) {
   const [classFilter, setClassFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [newTitle, setNewTitle] = useState("");
+  const [newPlacement, setNewPlacement] = useState<Placement>({ is_elective: false, subject: null });
   const [adding, setAdding] = useState(false);
   const [masterRosterOpen, setMasterRosterOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -168,12 +169,19 @@ export default function ClassesTab({ actorUserId }: { actorUserId: string }) {
   async function addClass(event: FormEvent) {
     event.preventDefault();
     if (!newTitle.trim()) return;
+    if (!newPlacement.is_elective && newPlacement.subject !== null && !newPlacement.subject.trim()) { setStatus("Choose the subject for placing children by grade, or pick another way of placing them."); return; }
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     const target = yearFilter === "all" || yearFilter === "current" ? currentYear?.id ?? null : yearFilter;
-    const { error } = await supabase.from("classes").insert({ title: newTitle.trim(), school_year_id: target });
+    const { error } = await supabase.from("classes").insert({
+      title: newTitle.trim(), school_year_id: target,
+      is_elective: newPlacement.is_elective, subject: newPlacement.is_elective ? null : newPlacement.subject?.trim() || null,
+    });
     if (error) { setStatus(error.message); return; }
-    setStatus(`Added ${newTitle.trim()}.`); setNewTitle(""); setAdding(false);
+    setStatus(newPlacement.subject !== null && !newPlacement.is_elective
+      ? `Added ${newTitle.trim()}. Next, open it and set its grades and capacity so children can be placed by grade.`
+      : `Added ${newTitle.trim()}.`);
+    setNewTitle(""); setNewPlacement({ is_elective: false, subject: null }); setAdding(false);
     await load();
   }
 
@@ -262,6 +270,25 @@ export default function ClassesTab({ actorUserId }: { actorUserId: string }) {
     await load();
   }
 
+  /**
+   * Permanent removal. Everything keyed to the class goes with it (enrollments,
+   * teachers, notes, posts, dates, files, enrollment requests, the class chat);
+   * photos and print requests only lose their link to it. The audit entry keeps
+   * the title and what was attached, since the row itself is gone.
+   */
+  async function deleteClass(row: ClassRow) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const { error } = await supabase.from("classes").delete().eq("id", row.id);
+    if (error) { setStatus(`Could not delete ${row.title}: ${error.message}`); return; }
+    await supabase.from("audit_log").insert({
+      actor_user_id: actorUserId, action: "class_deleted", subject_type: "class", subject_id: row.id,
+      detail: { title: row.title, school_year_id: row.school_year_id, enrollments: row.enrollments.length, teachers: row.teacher_assignments.length },
+    });
+    setStatus(`Deleted ${row.title}.`);
+    await load();
+  }
+
   if (loading) return <p>Loading classes…</p>;
 
   return <>
@@ -275,14 +302,7 @@ export default function ClassesTab({ actorUserId }: { actorUserId: string }) {
         </select>
       </label>
       {targetYear && <button className="ghost" onClick={() => setMasterRosterOpen(true)}>Print master roster</button>}
-      {!adding
-        ? <button className="make-current" onClick={() => setAdding(true)}>Add a class</button>
-        : <form className="inline-edit" onSubmit={addClass}>
-            {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the field only exists after the user pressed Add, so focusing it follows their intent rather than hijacking it */}
-              <input autoFocus value={newTitle} onChange={(event) => setNewTitle(event.target.value)} placeholder="Foundations Science" />
-            <button>Add</button>
-            <button type="button" className="ghost" onClick={() => { setAdding(false); setNewTitle(""); }}>Cancel</button>
-          </form>}
+      <button className="make-current" onClick={() => setAdding(true)}>Add a class</button>
       <p className="compliance-summary">{visible.length} class{visible.length === 1 ? "" : "es"}</p>
     </div>
 
@@ -321,7 +341,7 @@ export default function ClassesTab({ actorUserId }: { actorUserId: string }) {
         subjectOptions={subjectOptions}
         teacherOptions={teacherOptions} childOptions={childOptions}
         actorUserId={actorUserId}
-        onSave={saveClass} onAssignTeacher={assignTeacher} onRemoveTeacher={removeTeacher}
+        onSave={saveClass} onDelete={deleteClass} onAssignTeacher={assignTeacher} onRemoveTeacher={removeTeacher}
         onEnrollChild={enrollChild} onSetEnrollmentStatus={setEnrollmentStatus} />)}
       {!visible.length && <p className="portal-empty">No classes for that year yet.</p>}
     </div>
@@ -341,6 +361,23 @@ export default function ClassesTab({ actorUserId }: { actorUserId: string }) {
       </div>
     </details>
   </section>
+  {adding && <DetailModal title="Add a class" onClose={() => { setAdding(false); setNewTitle(""); setNewPlacement({ is_elective: false, subject: null }); }}>
+    <form className="portal-form" onSubmit={addClass}>
+      <label><span className="field-caption">Class name</span>
+        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog only exists after the user pressed Add, so focusing the name follows their intent */}
+        <input autoFocus required value={newTitle} onChange={(event) => setNewTitle(event.target.value)} placeholder="Foundations Science" />
+      </label>
+      <fieldset className="placement-picker">
+        <legend className="field-caption">How are children placed in this class?</legend>
+        <PlacementPicker value={newPlacement} subjectOptions={subjectOptions} onChange={setNewPlacement} name="new-class-placement" />
+      </fieldset>
+      <p className="field-note">Grades, meeting time, room, capacity and teachers are set after it is added, by opening the class.</p>
+      <div className="row-actions">
+        <button>Add class</button>
+        <button type="button" className="ghost" onClick={() => { setAdding(false); setNewTitle(""); setNewPlacement({ is_elective: false, subject: null }); }}>Cancel</button>
+      </div>
+    </form>
+  </DetailModal>}
   {masterRosterOpen && targetYear && <DetailModal title={`${targetYear.label} master roster`} onClose={() => setMasterRosterOpen(false)}>
     <MasterRoster classes={yearClasses.filter((row) => row.active)} blocks={blocks} rooms={rooms} terms={terms.filter((term) => term.school_year_id === targetYear.id)} year={targetYear} />
   </DetailModal>}
@@ -741,11 +778,107 @@ function RoomRow({ room, onSave, onToggle }: { room: Room; onSave: (room: Room) 
   </div>;
 }
 
-function ClassCard({ row, years, blocks, rooms, terms, clash, classOptions, subjectOptions, teacherOptions, childOptions, actorUserId, onSave, onAssignTeacher, onRemoveTeacher, onEnrollChild, onSetEnrollmentStatus }: {
+/** A child's grade is their age on Sept 1 of the school year (Pre-K = 4, K = 5, ... 12 = 17), so GRADES[i] is age i + 4. */
+const FIRST_AGE = 4;
+const AGES = GRADES.map((_, index) => index + FIRST_AGE);
+
+/**
+ * For classes that are defined by age (an elective for ages 5 to 10) rather than by grade.
+ * Children's grades are already worked out from their birthdate on the Sept 1 cutoff, so a
+ * class for those ages is exactly the matching grades; this fills them in.
+ */
+function AgeRangeFill({ onApply }: { onApply: (grades: string[]) => void }) {
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const low = from === "" ? null : Number(from);
+  const high = to === "" ? null : Number(to);
+  const valid = low !== null && high !== null && low <= high;
+  const grades = valid ? GRADES.filter((_, index) => index + FIRST_AGE >= low && index + FIRST_AGE <= high) : [];
+
+  return <div className="age-range-fill">
+    <span className="field-caption">Or set it by age</span>
+    <div className="row-actions">
+      <select aria-label="Youngest age" value={from} onChange={(event) => setFrom(event.target.value)}>
+        <option value="">From age…</option>
+        {AGES.map((age) => <option key={age} value={age}>{age}</option>)}
+      </select>
+      <select aria-label="Oldest age" value={to} onChange={(event) => setTo(event.target.value)}>
+        <option value="">To age…</option>
+        {AGES.map((age) => <option key={age} value={age}>{age}</option>)}
+      </select>
+      <button type="button" disabled={!valid} onClick={() => onApply(grades)}>Use these ages</button>
+    </div>
+    <p className="field-note">
+      {valid ? `Ages ${low}–${high} on September 1 are ${formatGrades(grades)}. ` : ""}
+      This fills in the grades above. A child&rsquo;s age is counted on September 1 of the school year, so they stay in the same class all year.
+    </p>
+  </div>;
+}
+
+/**
+ * The three ways a class fills up, as the database stores them:
+ * elective = families choose; subject set = placed by grade; neither = by hand.
+ * `subject: null` with `is_elective: false` is "by hand"; `subject: ""` is
+ * "by grade" with the subject not chosen yet.
+ */
+type Placement = { is_elective: boolean; subject: string | null };
+
+const SUBJECT_OTHER = "__other";
+
+function PlacementPicker({ value, subjectOptions, onChange, name }: {
+  value: Placement; subjectOptions: string[]; onChange: (next: Placement) => void; name: string;
+}) {
+  const subjects = ["History", "Science", ...subjectOptions.filter((subject) => !["history", "science"].includes(subject.toLowerCase()))];
+  const mode = value.is_elective ? "elective" : value.subject !== null ? "grade" : "hand";
+  const known = value.subject !== null && subjects.some((subject) => subject.toLowerCase() === value.subject?.trim().toLowerCase());
+  // "Something else" stays selected while its box is still empty, which a derived value alone could not tell apart from "nothing chosen yet".
+  const [custom, setCustom] = useState(() => value.subject !== null && value.subject.trim() !== "" && !known);
+  const selectValue = custom ? SUBJECT_OTHER : known ? subjects.find((subject) => subject.toLowerCase() === value.subject?.trim().toLowerCase()) ?? "" : "";
+
+  return <div className="term-picker">
+    <label>
+      <input type="radio" name={name} checked={mode === "grade"} onChange={() => onChange({ is_elective: false, subject: value.subject ?? "" })} />
+      <span>By grade, automatically
+        <small>Pick a subject, such as History or Science. Each child is placed in the class of that subject that covers their grade, and moves up on their own as their grade changes.</small>
+      </span>
+    </label>
+    {mode === "grade" && <div className="field-grid">
+      <label><span className="field-caption">Which subject is this class?</span>
+        <select value={selectValue} onChange={(event) => {
+          if (event.target.value === SUBJECT_OTHER) { setCustom(true); onChange({ is_elective: false, subject: "" }); return; }
+          setCustom(false); onChange({ is_elective: false, subject: event.target.value });
+        }}>
+          <option value="">Choose a subject…</option>
+          {subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+          <option value={SUBJECT_OTHER}>Something else…</option>
+        </select>
+      </label>
+      {custom && <label><span className="field-caption">Subject name</span>
+        <input value={value.subject ?? ""} placeholder="e.g. Latin" onChange={(event) => onChange({ is_elective: false, subject: event.target.value })} />
+      </label>}
+      <p className="field-note">Classes with the same subject are matched by grade, so give each one its own grades and a capacity. Run the placement from Grade-based placement under Schedule &amp; enrollment settings.</p>
+    </div>}
+    <label>
+      <input type="radio" name={name} checked={mode === "elective"} onChange={() => onChange({ is_elective: true, subject: null })} />
+      <span>Families choose it (elective)
+        <small>Nobody is placed automatically. Families sign their own children up while enrollment is open.</small>
+      </span>
+    </label>
+    <label>
+      <input type="radio" name={name} checked={mode === "hand"} onChange={() => onChange({ is_elective: false, subject: null })} />
+      <span>I place each child myself
+        <small>Not tied to a grade or a subject. Add children from the class roster.</small>
+      </span>
+    </label>
+  </div>;
+}
+
+function ClassCard({ row, years, blocks, rooms, terms, clash, classOptions, subjectOptions, teacherOptions, childOptions, actorUserId, onSave, onDelete, onAssignTeacher, onRemoveTeacher, onEnrollChild, onSetEnrollmentStatus }: {
   row: ClassRow; years: SchoolYear[]; blocks: ClassBlock[]; rooms: Room[]; terms: AcademicTerm[]; clash: string | null;
   classOptions: ClassOption[]; subjectOptions: string[];
   teacherOptions: TeacherOption[]; childOptions: ChildOption[]; actorUserId: string;
   onSave: (row: ClassRow) => void;
+  onDelete: (row: ClassRow) => Promise<void>;
   onAssignTeacher: (classId: string, userId: string, role: string) => void;
   onRemoveTeacher: (classId: string, userId: string) => void;
   onEnrollChild: (classId: string, childId: string) => void;
@@ -756,6 +889,8 @@ function ClassCard({ row, years, blocks, rooms, terms, clash, classOptions, subj
   const [teacherRole, setTeacherRole] = useState("lead");
   const [childPick, setChildPick] = useState("");
   const [rosterOpen, setRosterOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- resync local edit buffer when parent data reloads
   useEffect(() => { setLocal(row); }, [row]);
@@ -817,24 +952,11 @@ function ClassCard({ row, years, blocks, rooms, terms, clash, classOptions, subj
         </Field>
         <Field label="Grades" value={formatGrades(row.grades)} editing={editing}>
           <GradePicker selected={local.grades ?? []} onChange={(grades) => setLocal({ ...local, grades })} />
+          <AgeRangeFill onApply={(grades) => setLocal({ ...local, grades })} />
         </Field>
-        <Field label="Who is placed in it" value={row.is_elective ? "Families choose (elective)" : row.subject ? `Placed by grade: ${row.subject}` : "An administrator places each child"} editing={editing}>
-          <select value={local.is_elective ? "elective" : local.subject !== null ? "grade" : "hand"}
-            onChange={(event) => setLocal({
-              ...local,
-              is_elective: event.target.value === "elective",
-              subject: event.target.value === "grade" ? (local.subject ?? row.subject ?? "") : null,
-            })}>
-            <option value="hand">An administrator places each child</option>
-            <option value="grade">By grade, automatically (History, Science...)</option>
-            <option value="elective">Families choose it (elective)</option>
-          </select>
-          {!local.is_elective && local.subject !== null && <>
-            <input list="class-subjects" value={local.subject} placeholder="Subject, e.g. Science" aria-label="Subject"
-              onChange={(event) => setLocal({ ...local, subject: event.target.value })} />
-            <datalist id="class-subjects">{["History", "Science", ...subjectOptions.filter((name) => !["history", "science"].includes(name.toLowerCase()))].map((name) => <option key={name} value={name} />)}</datalist>
-            <p className="field-note">Each child goes to the class of this subject whose grades include theirs, and moves up a class on their own as grades change. Set this class&rsquo;s grades and capacity too. Run it from Grade-based placement under Schedule &amp; enrollment settings.</p>
-          </>}
+        <Field label="How children are placed" value={row.is_elective ? "Families choose it (elective)" : row.subject ? `By grade, automatically: ${row.subject}` : "I place each child myself"} editing={editing}>
+          <PlacementPicker name={`placement-${row.id}`} value={{ is_elective: local.is_elective, subject: local.subject }} subjectOptions={subjectOptions}
+            onChange={(next) => setLocal({ ...local, ...next })} />
         </Field>
         <Field label="Capacity" value={row.capacity != null ? `${row.capacity} student${row.capacity === 1 ? "" : "s"}` : "No limit"} editing={editing}>
           <input type="number" min={0} step={1} value={local.capacity ?? ""} placeholder="No limit"
@@ -942,7 +1064,24 @@ function ClassCard({ row, years, blocks, rooms, terms, clash, classOptions, subj
       </div>
     </div>
     <ClassCurriculum classId={row.id} classTitle={row.title} actorUserId={actorUserId} />
+
+    <div className="record-section">
+      <p className="card-kicker">Delete this class</p>
+      <p className="field-note">For a class made by mistake or one that will never run again. To keep its history, untick Active under Edit instead.</p>
+      <div className="row-actions"><button className="danger" onClick={() => setDeleting(true)}>Delete class…</button></div>
+    </div>
   </CollapsibleRecord>
+  {deleting && <ConfirmDeleteModal
+    title={`Delete ${row.title}?`}
+    description={<>
+      This permanently deletes {row.title}, along with its {row.enrollments.length} enrollment{row.enrollments.length === 1 ? "" : "s"}
+      {" "}({active.length} active), teacher assignments, teacher notes, posts, dates, handouts and curriculum files, enrollment requests, and its class chat.
+      Photos and print requests stay but are no longer linked to it. This cannot be undone.
+    </>}
+    busy={deleteBusy}
+    onConfirm={async () => { setDeleteBusy(true); await onDelete(row); setDeleteBusy(false); setDeleting(false); }}
+    onCancel={() => setDeleting(false)}
+  />}
   {rosterOpen && <DetailModal title={`${row.title} roster`} onClose={() => setRosterOpen(false)}>
     <RosterReport row={row} block={block} room={room} teacherName={teacherName} />
   </DetailModal>}

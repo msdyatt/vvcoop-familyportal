@@ -364,7 +364,10 @@ function FamilyCompliance({ familyId }: { familyId: string }) {
 function AddChildForm({ familyId, onAdded }: { familyId: string; onAdded: () => void }) {
   const [adding, setAdding] = useState(false);
   const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [busy, setBusy] = useState(false); const [status, setStatus] = useState("");
+
+  function reset() { setFirstName(""); setLastName(""); setAdding(false); }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -372,10 +375,17 @@ function AddChildForm({ familyId, onAdded }: { familyId: string; onAdded: () => 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     setBusy(true); setStatus("");
-    const { error } = await supabase.from("children").insert({ family_id: familyId, first_name: firstName.trim() });
+    // Left blank, the child takes the household's surname and follows it if it changes.
+    // A typed surname is kept as the child's own.
+    const surname = lastName.trim();
+    const { error } = await supabase.from("children").insert({
+      family_id: familyId, first_name: firstName.trim(),
+      ...(surname ? { last_name: surname, last_name_override: true } : {}),
+    });
     setBusy(false);
     if (error) { setStatus(error.message); return; }
-    setFirstName(""); setAdding(false); setStatus(`Added ${firstName.trim()}.`);
+    const added = [firstName.trim(), surname].filter(Boolean).join(" ");
+    reset(); setStatus(`Added ${added}.`);
     onAdded();
   }
 
@@ -383,8 +393,9 @@ function AddChildForm({ familyId, onAdded }: { familyId: string; onAdded: () => 
 
   return <form onSubmit={submit} className="household-form" style={{ marginTop: 18 }}>
     <label>Add a child<input value={firstName} onChange={(event) => setFirstName(event.target.value)} placeholder="First name" disabled={busy} /></label>
+    <label>Last name <span>only if different from your household&rsquo;s</span><input value={lastName} onChange={(event) => setLastName(event.target.value)} placeholder="Leave blank to use your household&rsquo;s" disabled={busy} autoComplete="family-name" /></label>
     <button disabled={busy}>{busy ? "Adding…" : "Add child"}</button>
-    <button type="button" onClick={() => { setAdding(false); setFirstName(""); }} style={{ background: "transparent", color: "var(--text)", border: "1px solid rgba(var(--fg-rgb),.25)" }}>Cancel</button>
+    <button type="button" onClick={reset} style={{ background: "transparent", color: "var(--text)", border: "1px solid rgba(var(--fg-rgb),.25)" }}>Cancel</button>
     <p className="admin-form-status" role="status">{status}</p>
   </form>;
 }
