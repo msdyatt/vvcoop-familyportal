@@ -31,3 +31,26 @@ export function buildInviteEmail({ adminName, familyName, existingHousehold, not
 export function inviteSubject(brand: EmailBrand = DEFAULT_EMAIL_BRAND): string {
   return `You're invited to ${brand.name} Family Village`;
 }
+
+export type AddedToHouseholdEmailInput = { adminName: string; familyName: string; note?: string; signInUrl: string };
+
+/**
+ * For someone who already has a Family Village account and has just been put into a household.
+ * There is no invitation link to accept and no new password: they sign in as they always have.
+ */
+export function buildAddedToHouseholdEmail({ adminName, familyName, note, signInUrl }: AddedToHouseholdEmailInput, brand: EmailBrand = DEFAULT_EMAIL_BRAND): string {
+  const safeAdminName = escapeHtml(adminName);
+  const safeFamilyName = escapeHtml(familyName);
+  const safeNote = note ? escapeHtml(note).replace(/\n/g, "<br>") : undefined;
+  const coop = escapeHtml(brand.name);
+  return renderEmail({
+    eyebrow: "You're all set",
+    heading: "Your household is ready.",
+    preheader: `${safeAdminName}, you have been added to the ${safeFamilyName} household.`,
+    bodyHtml: `<p>Hello ${safeAdminName},</p><p>You have been added to the <b>${safeFamilyName}</b> household in Family Village, ${coop}'s private portal for classes, schedules, notes, and paperwork.</p><p>Sign in with the email and password you already use. Nothing else to set up.</p>`,
+    noteHtml: safeNote,
+    ctaLabel: "Open Family Village",
+    ctaUrl: signInUrl,
+    brand,
+  });
+}

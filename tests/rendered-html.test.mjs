@@ -71,7 +71,7 @@ test("renders a focused email-and-password portal entry", async () => {
   assert.doesNotMatch(html, />Apple</);
 
   const [invitationFunction, packageJson] = await Promise.all([
-    readFile(new URL("../supabase/functions/invite-family-admin/index.ts", import.meta.url), "utf8"),
+    readFile(new URL("../supabase/functions/_shared/household-invite.ts", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
   ]);
   assert.match(invitationFunction, /https:\/\/family\.veritasvillage\.org\/family-village\/accept-invite/);
