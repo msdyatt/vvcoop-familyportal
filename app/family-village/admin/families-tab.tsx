@@ -233,7 +233,7 @@ export default function FamiliesTab({ actorUserId }: { actorUserId: string }) {
     if (!supabase) return "The portal is not connected to Supabase.";
     const { data, error } = await supabase.functions.invoke("invite-family-admin", { body: { familyId, adminName: adultName, email, note } });
     if (error || data?.error) return await functionErrorMessage(error, data, "The invitation could not be sent.");
-    setStatus(data?.warning ?? `Invitation sent to ${email}.`);
+    setStatus(data?.warning ?? data?.message ?? `Invitation sent to ${email}.`);
     await load();
     return null;
   }
