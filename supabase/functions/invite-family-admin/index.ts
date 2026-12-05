@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.112.3";
 import { logEdgeError } from "../_shared/error-log.ts";
 import { inviteToHousehold } from "../_shared/household-invite.ts";
 import { manageInvitation } from "../_shared/invitations.ts";
+import { adminResetPassword } from "../_shared/password-reset.ts";
 import { needsMfaStepUp } from "../_shared/aal.ts";
 import { corsHeaders, json } from "../_shared/http.ts";
 
@@ -27,7 +28,8 @@ async function handle(req: Request): Promise<Response> {
     if (profile?.status !== "active" || !role) return json({ error: "Administrator access is required." }, 403);
     if (await needsMfaStepUp(userClient, authorization)) return json({ error: "Complete two-factor verification before continuing." }, 403);
 
-    const body = await req.json().catch(() => null) as { action?: string; invitationId?: string; email?: string; familyName?: string; adminName?: string; note?: string; familyId?: string } | null;
+    const body = await req.json().catch(() => null) as { action?: string; invitationId?: string; email?: string; familyName?: string; adminName?: string; note?: string; familyId?: string; userId?: string } | null;
+    if (body?.action === "reset-password") return await adminResetPassword(adminClient, user.id, body.userId);
     if (body?.action === "resend" || body?.action === "delete") {
       return await manageInvitation(adminClient, user.id, body.action, body.invitationId);
     }

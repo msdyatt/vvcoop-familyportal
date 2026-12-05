@@ -54,3 +54,23 @@ export function buildAddedToHouseholdEmail({ adminName, familyName, note, signIn
     brand,
   });
 }
+
+export type PasswordResetEmailInput = { name: string; actionLink: string; byAdmin: boolean };
+
+/** The password reset email, for both "I forgot it" (sent to whoever asked) and an administrator sending one. */
+export function buildPasswordResetEmail({ name, actionLink, byAdmin }: PasswordResetEmailInput, brand: EmailBrand = DEFAULT_EMAIL_BRAND): string {
+  const safeName = escapeHtml(name);
+  const coop = escapeHtml(brand.name);
+  return renderEmail({
+    eyebrow: "Password reset",
+    heading: "Choose a new password.",
+    preheader: `${safeName}, here is your link to choose a new ${coop} Family Village password.`,
+    bodyHtml: `<p>Hello ${safeName},</p><p>${byAdmin
+      ? `A ${coop} administrator sent you this link so you can choose a new Family Village password.`
+      : `We received a request to reset your Family Village password.`} The link works once.</p><p>If you did not ask for this, you can ignore this email. Your password stays the same until you choose a new one.</p>`,
+    ctaLabel: "Choose a new password",
+    ctaUrl: actionLink,
+    footerHtml: "This private link expires in 24 hours.",
+    brand,
+  });
+}

@@ -332,6 +332,16 @@ export default function FamiliesTab({ actorUserId }: { actorUserId: string }) {
     await load();
   }
 
+  /** Emails the person a link to choose a new password; the administrator never sees or sets it. */
+  async function resetPassword(userId: string, displayName: string) {
+    if (!confirm(`Email ${displayName} a link to choose a new password? Their current password keeps working until they use it.`)) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const { data, error } = await supabase.functions.invoke("invite-family-admin", { body: { action: "reset-password", userId } });
+    if (error || data?.error) { setStatus(await functionErrorMessage(error, data, `Could not send ${displayName} a reset link.`)); return; }
+    setStatus(data?.message ?? `A reset link was emailed to ${displayName}.`);
+  }
+
   async function grantRole(userId: string, role: string) {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
@@ -368,13 +378,13 @@ export default function FamiliesTab({ actorUserId }: { actorUserId: string }) {
       <p className="compliance-summary">{visibleFamilies.length} shown</p>
     </div>
     <div className="family-manage-list">
-      {visibleFamilies.map((family) => <FamilyCard key={family.id} family={family} allFamilies={families} roleMap={roleMap} compliance={compliance.filter((row) => row.family_id === family.id)} metrics={metricsByFamily.get(family.id)!} avatarUrls={avatarUrls} onSaveFamily={saveFamily} onSaveChild={saveChild} onAddChild={addChild} onDeleteChild={deleteChild} onMoveChild={moveChild} onUploadAvatar={uploadChildAvatar} onRemoveUser={removeUser} onDeleteAccount={deleteAccount} onDeleteHousehold={deleteHousehold} onGrantRole={grantRole} onRevokeRole={revokeRole} onInviteAdult={inviteAdult} />)}
+      {visibleFamilies.map((family) => <FamilyCard key={family.id} family={family} allFamilies={families} roleMap={roleMap} compliance={compliance.filter((row) => row.family_id === family.id)} metrics={metricsByFamily.get(family.id)!} avatarUrls={avatarUrls} onSaveFamily={saveFamily} onSaveChild={saveChild} onAddChild={addChild} onDeleteChild={deleteChild} onMoveChild={moveChild} onUploadAvatar={uploadChildAvatar} onRemoveUser={removeUser} onDeleteAccount={deleteAccount} onDeleteHousehold={deleteHousehold} onResetPassword={resetPassword} onGrantRole={grantRole} onRevokeRole={revokeRole} onInviteAdult={inviteAdult} />)}
       {!visibleFamilies.length && <p className="portal-empty">No households match those filters.</p>}
     </div>
   </section>;
 }
 
-function FamilyCard({ family, allFamilies, roleMap, compliance, metrics, avatarUrls, onSaveFamily, onSaveChild, onAddChild, onDeleteChild, onMoveChild, onUploadAvatar, onRemoveUser, onDeleteAccount, onDeleteHousehold, onGrantRole, onRevokeRole, onInviteAdult }: {
+function FamilyCard({ family, allFamilies, roleMap, compliance, metrics, avatarUrls, onSaveFamily, onSaveChild, onAddChild, onDeleteChild, onMoveChild, onUploadAvatar, onRemoveUser, onDeleteAccount, onDeleteHousehold, onResetPassword, onGrantRole, onRevokeRole, onInviteAdult }: {
   family: Family;
   allFamilies: Family[];
   roleMap: Record<string, string[]>;
@@ -390,6 +400,7 @@ function FamilyCard({ family, allFamilies, roleMap, compliance, metrics, avatarU
   onRemoveUser: (familyId: string, userId: string, displayName: string) => void;
   onDeleteAccount: (userId: string, displayName: string) => Promise<void>;
   onDeleteHousehold: (familyId: string, familyName: string, childCount: number, adultCount: number) => Promise<void>;
+  onResetPassword: (userId: string, displayName: string) => void;
   onGrantRole: (userId: string, role: string) => void;
   onRevokeRole: (userId: string, role: string) => void;
   onInviteAdult: (familyId: string, adultName: string, email: string, note: string) => Promise<string | null>;
@@ -469,6 +480,7 @@ function FamilyCard({ family, allFamilies, roleMap, compliance, metrics, avatarU
           </div>
           {roles.includes("admin") && !adminAccess.loading && !canManageAdmins && <AskBoardAdmin permission="manage_permissions">Removing an admin&rsquo;s access or account needs the &ldquo;Admin permissions&rdquo; permission.</AskBoardAdmin>}
           <div className="row-actions">
+            <button disabled={roles.includes("admin") && !canManageAdmins} onClick={() => onResetPassword(member.user_id, member.profiles?.display_name || member.profiles?.email || "this person")}>Reset password</button>
             <button className="danger" disabled={roles.includes("admin") && !canManageAdmins} onClick={() => onRemoveUser(family.id, member.user_id, member.profiles?.display_name || member.profiles?.email || "")}>Remove access</button>
             <button className="danger" disabled={roles.includes("admin") && !canManageAdmins} onClick={() => setDeletingPerson({ userId: member.user_id, name: member.profiles?.display_name || member.profiles?.email || "this person" })}>Delete account</button>
           </div>
