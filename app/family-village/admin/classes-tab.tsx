@@ -778,6 +778,43 @@ function RoomRow({ room, onSave, onToggle }: { room: Room; onSave: (room: Room) 
   </div>;
 }
 
+/** A child's grade is their age on Sept 1 of the school year (Pre-K = 4, K = 5, ... 12 = 17), so GRADES[i] is age i + 4. */
+const FIRST_AGE = 4;
+const AGES = GRADES.map((_, index) => index + FIRST_AGE);
+
+/**
+ * For classes that are defined by age (an elective for ages 5 to 10) rather than by grade.
+ * Children's grades are already worked out from their birthdate on the Sept 1 cutoff, so a
+ * class for those ages is exactly the matching grades; this fills them in.
+ */
+function AgeRangeFill({ onApply }: { onApply: (grades: string[]) => void }) {
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const low = from === "" ? null : Number(from);
+  const high = to === "" ? null : Number(to);
+  const valid = low !== null && high !== null && low <= high;
+  const grades = valid ? GRADES.filter((_, index) => index + FIRST_AGE >= low && index + FIRST_AGE <= high) : [];
+
+  return <div className="age-range-fill">
+    <span className="field-caption">Or set it by age</span>
+    <div className="row-actions">
+      <select aria-label="Youngest age" value={from} onChange={(event) => setFrom(event.target.value)}>
+        <option value="">From age…</option>
+        {AGES.map((age) => <option key={age} value={age}>{age}</option>)}
+      </select>
+      <select aria-label="Oldest age" value={to} onChange={(event) => setTo(event.target.value)}>
+        <option value="">To age…</option>
+        {AGES.map((age) => <option key={age} value={age}>{age}</option>)}
+      </select>
+      <button type="button" disabled={!valid} onClick={() => onApply(grades)}>Use these ages</button>
+    </div>
+    <p className="field-note">
+      {valid ? `Ages ${low}–${high} on September 1 are ${formatGrades(grades)}. ` : ""}
+      This fills in the grades above. A child&rsquo;s age is counted on September 1 of the school year, so they stay in the same class all year.
+    </p>
+  </div>;
+}
+
 /**
  * The three ways a class fills up, as the database stores them:
  * elective = families choose; subject set = placed by grade; neither = by hand.
@@ -915,6 +952,7 @@ function ClassCard({ row, years, blocks, rooms, terms, clash, classOptions, subj
         </Field>
         <Field label="Grades" value={formatGrades(row.grades)} editing={editing}>
           <GradePicker selected={local.grades ?? []} onChange={(grades) => setLocal({ ...local, grades })} />
+          <AgeRangeFill onApply={(grades) => setLocal({ ...local, grades })} />
         </Field>
         <Field label="How children are placed" value={row.is_elective ? "Families choose it (elective)" : row.subject ? `By grade, automatically: ${row.subject}` : "I place each child myself"} editing={editing}>
           <PlacementPicker name={`placement-${row.id}`} value={{ is_elective: local.is_elective, subject: local.subject }} subjectOptions={subjectOptions}
