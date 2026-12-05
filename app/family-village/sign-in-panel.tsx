@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "../../lib/supabase";
 
 export default function SignInPanel() {
@@ -11,6 +11,17 @@ export default function SignInPanel() {
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"sign-in" | "request" | "forgot">("sign-in");
   const [deleted, setDeleted] = useState(false);
+  // Signing in takes two steps: the email first, then the password. The password box does not exist until the email is in.
+  const [step, setStep] = useState<"email" | "password">("email");
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  // Move the cursor to whichever box the step just made the next one to fill (not on first load).
+  const stepChanged = useRef(false);
+  useEffect(() => {
+    if (!stepChanged.current) { stepChanged.current = true; return; }
+    (step === "password" ? passwordRef : emailRef).current?.focus();
+  }, [step]);
 
   useEffect(() => {
     // After deleting an account the app lands here with ?deleted=1.
@@ -37,8 +48,21 @@ export default function SignInPanel() {
     window.location.assign("/family-village/home");
   }
 
+  function changeEmail() {
+    setStep("email"); setPassword(""); setMessage("");
+  }
+
+  function switchMode(next: "sign-in" | "request" | "forgot") {
+    setMode(next); setStep("email"); setPassword(""); setMessage("");
+  }
+
   async function emailSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (mode === "sign-in" && step === "email") {
+      // Nothing is looked up here: saying whether an address has an account would tell strangers who is a member.
+      setStep("password"); setMessage("");
+      return;
+    }
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     setBusy(true);
@@ -62,17 +86,30 @@ export default function SignInPanel() {
     window.location.assign("/family-village/home");
   }
 
+  const passwordStep = mode === "sign-in" && step === "password";
+  const submitLabel = mode === "request" ? "Request family access" : mode === "forgot" ? "Email me a reset link" : passwordStep ? "Sign in" : "Continue";
+
   return <div className="signin-stack" aria-label="Family Village sign-in">
     {deleted && <p className="admin-form-status" role="status">Your account has been deleted. A confirmation was sent to your email.</p>}
-    <button type="button" className="passkey-button" disabled={!configured || busy} onClick={passkey}><span>🔐</span> Sign in with a passkey</button>
-    <div className="signin-divider"><span>or use your invitation email</span></div>
+    {mode === "forgot" && <p className="signin-hint">Enter your email and we will send you a link to choose a new password.</p>}
     <form onSubmit={emailSignIn} className="email-signin">
-      <label>Email address<input type="email" name="username" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} disabled={!configured || busy}/></label>
-      {mode !== "forgot" && <label>Password<input type="password" name="password" minLength={8} autoComplete={mode === "request" ? "new-password" : "current-password"} required value={password} onChange={(event) => setPassword(event.target.value)} disabled={!configured || busy}/></label>}
-      <button type="submit" disabled={!configured || busy}>{mode === "request" ? "Request family access" : mode === "forgot" ? "Email me a reset link" : "Sign in"}</button>
+      <label>Email address
+        <input ref={emailRef} type="email" name="username" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)}
+          readOnly={passwordStep} disabled={!configured || busy} />
+      </label>
+      {passwordStep && <button type="button" className="mode-switch signin-change" disabled={busy} onClick={changeEmail}>Use a different email</button>}
+      {(passwordStep || mode === "request") && <label>Password
+        <input ref={passwordRef} type="password" name="password" minLength={8} autoComplete={mode === "request" ? "new-password" : "current-password"} required
+          value={password} onChange={(event) => setPassword(event.target.value)} disabled={!configured || busy} />
+      </label>}
+      <button type="submit" disabled={!configured || busy}>{submitLabel}</button>
     </form>
-    {mode === "sign-in" && <button className="mode-switch" type="button" disabled={!configured || busy} onClick={() => { setMode("forgot"); setMessage(""); }}>Forgot your password?</button>}
-    <button className="mode-switch" type="button" disabled={!configured || busy} onClick={() => { setMode(mode === "sign-in" ? "request" : "sign-in"); setMessage(""); }}>
+    {passwordStep && <button className="mode-switch" type="button" disabled={busy} onClick={() => switchMode("forgot")}>Forgot your password?</button>}
+    {mode === "sign-in" && <>
+      <div className="signin-divider"><span>or</span></div>
+      <button type="button" className="passkey-button" disabled={!configured || busy} onClick={passkey}><span>🔐</span> Sign in with a passkey</button>
+    </>}
+    <button className="mode-switch" type="button" disabled={!configured || busy} onClick={() => switchMode(mode === "sign-in" ? "request" : "sign-in")}>
       {mode === "sign-in" ? "First time here? Request an account" : mode === "forgot" ? "Back to sign in" : "Already approved? Return to sign in"}
     </button>
     <p className="setup-note" role="status">{message || (configured ? "Access is granted by invitation and administrator approval." : "The secure Supabase project connection is required before sign-in can open.")}</p>

@@ -12850,3 +12850,27 @@ a.messages-file:hover { text-decoration:underline; }
 .permissions-key dd { margin:0 0 4px; color:var(--text-muted); }
 .permissions-log { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
 .permissions-log time { color:var(--text-muted); margin-right:6px; font-size:13px; }
+
+/* Sign-in: the main button is the obvious one; the passkey and the links below it are quieter. */
+.email-signin button[type="submit"] {
+  background:var(--text);
+  color:var(--canvas);
+  border-color:var(--text);
+}
+
+.signin-change {
+  justify-self:start;
+  margin-top:-4px;
+  font-size:12px;
+}
+
+.signin-hint {
+  margin:0;
+  color:var(--text-muted);
+  font-size:13px;
+}
+
+.email-signin input[readonly] {
+  background:transparent;
+  color:var(--text-muted);
+}
