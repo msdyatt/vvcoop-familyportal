@@ -31,7 +31,7 @@ function fakeClient(db: Db, options: { canManageAdmins?: boolean } = {}) {
   }
   const client = {
     from: (table: string) => new Query(table),
-    rpc: (_fn: string, _args: Record<string, unknown>) => Promise.resolve({ data: options.canManageAdmins === true, error: null }),
+    rpc: () => Promise.resolve({ data: options.canManageAdmins === true, error: null }),
     auth: { admin: {
       getUserById: (id: string) => Promise.resolve({ data: { user: (db.profiles ?? []).some((row) => row.id === id) ? { id } : null } }),
       generateLink: (args: { type: string; email: string }) => { calls.generateLink.push(args); return Promise.resolve({ data: { properties: { action_link: "https://example.test/reset?t=1" } }, error: null }); },
