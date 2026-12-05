@@ -9,7 +9,7 @@ export default function SignInPanel() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<"sign-in" | "request">("sign-in");
+  const [mode, setMode] = useState<"sign-in" | "request" | "forgot">("sign-in");
   const [deleted, setDeleted] = useState(false);
 
   useEffect(() => {
@@ -31,7 +31,9 @@ export default function SignInPanel() {
     if (!supabase) return;
     setBusy(true); setMessage("");
     const { error } = await supabase.auth.signInWithPasskey();
-    if (error) { setMessage(error.message || "We could not sign you in with a passkey. Try email instead."); setBusy(false); return; }
+    // The browser's own wording ("The request is not allowed by the user agent...") is what comes back when the
+    // prompt is dismissed or this device has no passkey for the site; say what to do instead.
+    if (error) { setMessage("That passkey sign-in did not go through. If you have not set up a passkey on this device, use your email and password below."); setBusy(false); return; }
     window.location.assign("/family-village/home");
   }
 
@@ -40,6 +42,14 @@ export default function SignInPanel() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     setBusy(true);
+    if (mode === "forgot") {
+      // The answer is the same whether or not the address has an account, so this cannot be used to find out who is a member.
+      const { error } = await supabase.functions.invoke("request-password-reset", { body: { email } });
+      setBusy(false);
+      if (error) { setMessage("We could not send that just now. Try again in a minute, or ask a Village administrator to send you a reset link."); return; }
+      setMessage("If that email is on a Family Village account, a link to choose a new password is on its way. It can take a few minutes; check your spam folder too.");
+      return;
+    }
     if (mode === "request") {
       const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/family-village/home` } });
       setBusy(false);
@@ -58,11 +68,12 @@ export default function SignInPanel() {
     <div className="signin-divider"><span>or use your invitation email</span></div>
     <form onSubmit={emailSignIn} className="email-signin">
       <label>Email address<input type="email" name="username" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} disabled={!configured || busy}/></label>
-      <label>Password<input type="password" name="password" minLength={8} autoComplete={mode === "request" ? "new-password" : "current-password"} required value={password} onChange={(event) => setPassword(event.target.value)} disabled={!configured || busy}/></label>
-      <button type="submit" disabled={!configured || busy}>{mode === "request" ? "Request family access" : "Sign in"}</button>
+      {mode !== "forgot" && <label>Password<input type="password" name="password" minLength={8} autoComplete={mode === "request" ? "new-password" : "current-password"} required value={password} onChange={(event) => setPassword(event.target.value)} disabled={!configured || busy}/></label>}
+      <button type="submit" disabled={!configured || busy}>{mode === "request" ? "Request family access" : mode === "forgot" ? "Email me a reset link" : "Sign in"}</button>
     </form>
+    {mode === "sign-in" && <button className="mode-switch" type="button" disabled={!configured || busy} onClick={() => { setMode("forgot"); setMessage(""); }}>Forgot your password?</button>}
     <button className="mode-switch" type="button" disabled={!configured || busy} onClick={() => { setMode(mode === "sign-in" ? "request" : "sign-in"); setMessage(""); }}>
-      {mode === "sign-in" ? "First time here? Request an account" : "Already approved? Return to sign in"}
+      {mode === "sign-in" ? "First time here? Request an account" : mode === "forgot" ? "Back to sign in" : "Already approved? Return to sign in"}
     </button>
     <p className="setup-note" role="status">{message || (configured ? "Access is granted by invitation and administrator approval." : "The secure Supabase project connection is required before sign-in can open.")}</p>
   </div>;
