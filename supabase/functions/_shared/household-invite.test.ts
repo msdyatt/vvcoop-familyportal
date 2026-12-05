@@ -24,7 +24,7 @@ function fakeClient(db: Db, users: AuthUsers, options: { failFamilyInsert?: bool
     private payload: Row = {};
     private inserted: Row | null = null;
     constructor(private table: string) {}
-    select(_columns?: string) { return this; }
+    select() { return this; }
     insert(row: Row) { this.op = "insert"; this.payload = row; return this; }
     update(row: Row) { this.op = "update"; this.payload = row; return this; }
     delete() { this.op = "delete"; return this; }
@@ -45,6 +45,7 @@ function fakeClient(db: Db, users: AuthUsers, options: { failFamilyInsert?: bool
     maybeSingle() { const result = this.run(); return Promise.resolve({ data: (result.data as Row[] | null)?.[0] ?? null, error: result.error }); }
     single() { return Promise.resolve(this.run()); }
     // deno-lint-ignore no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     then(resolve: (value: any) => unknown, reject?: (reason: unknown) => unknown) { return Promise.resolve(this.run()).then(resolve, reject); }
   }
 
