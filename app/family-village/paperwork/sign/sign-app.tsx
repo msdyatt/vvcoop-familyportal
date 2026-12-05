@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { getSupabaseBrowserClient } from "../../../../lib/supabase";
 import { getSignedFileUrl, PRIVATE_BUCKET } from "../../../../lib/storage";
 import { usePortalAccess } from "../../../../lib/use-portal-access";
@@ -25,8 +26,8 @@ type Loaded = {
 
 export default function SignApp() {
   const { state: access, userId, roles, recheck } = usePortalAccess("member");
-  // The page is static, so the request id is read from the address on the client.
-  const [requestId] = useState<string | null>(() => typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("request"));
+  // From the router, not window.location, so a client-side navigation to a request sees its id.
+  const requestId = useSearchParams()?.get("request") ?? null;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState("");
   const [pdf, setPdf] = useState<Uint8Array | null>(null);

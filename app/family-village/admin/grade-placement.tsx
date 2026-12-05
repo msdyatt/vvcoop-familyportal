@@ -72,7 +72,7 @@ export function PlacementReport({ report, preview }: { report: PlacementReportDa
       <ul className="placement-list">{placed.map(line)}</ul></details>}
     {kept.length > 0 && <details><summary>Left alone ({kept.length})</summary>
       <ul className="placement-list">{kept.map(line)}</ul></details>}
-    {!report.items.length && <p className="sign-hint">No class is set up to place by grade for {report.year}. Open a class, choose &ldquo;By grade, automatically&rdquo; under Who is placed in it, give it a subject and its grades.</p>}
+    {!report.items.length && <p className="sign-hint">No class is set up to place by grade for {report.year}. Open a class, choose &ldquo;By grade, automatically&rdquo; under How children are placed, pick a subject, then give it its grades.</p>}
   </div>;
 }
 

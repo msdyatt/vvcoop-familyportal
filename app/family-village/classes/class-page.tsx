@@ -1,6 +1,7 @@
 "use client";
 
 import { KeyboardEvent, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { getSupabaseBrowserClient } from "../../../lib/supabase";
 import { formatDayShort } from "../../../lib/schedule";
 import { usePortalAccess } from "../../../lib/use-portal-access";
@@ -42,7 +43,10 @@ function tabFromHash(): Tab {
  */
 export default function ClassPage() {
   const { state: access, userId, roles, recheck } = usePortalAccess("member");
-  const [classId] = useState<string | null>(() => typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("id"));
+  // From the router, not window.location: opening a class from inside the portal is a client-side
+  // navigation, and reading the address while rendering gave the previous page's (empty) query,
+  // which showed "not available" to people who do have access.
+  const classId = useSearchParams()?.get("id") ?? null;
   /** undefined while loading, null when there is nothing this person may see. */
   const [data, setData] = useState<ClassPageData | null | undefined>(undefined);
   const [tab, setTab] = useState<Tab>(tabFromHash);
