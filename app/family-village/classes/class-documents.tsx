@@ -3,25 +3,18 @@
 import dynamic from "next/dynamic";
 import { FormEvent, useMemo, useState } from "react";
 import { getSupabaseBrowserClient } from "../../../lib/supabase";
-import { PRIVATE_BUCKET, uploadPrivateFile } from "../../../lib/storage";
+import { uploadPrivateFile } from "../../../lib/storage";
 import DetailModal from "../detail-modal";
+import LibraryPicker from "../admin/library-picker";
 import { ClassPageData, DocumentRow } from "./class-data";
+import { fileTypeLabel } from "./file-type";
 
 // The PDF reader is large and only needed once someone opens a file.
 const DocumentViewer = dynamic(() => import("../document-viewer"), { ssr: false });
 
 const SEARCH_FROM = 8;
 
-/** "PDF", "DOC", "IMG" ... from the stored name, so a long list is easy to scan. */
-export function fileTypeLabel(path: string) {
-  const extension = path.split(".").pop()?.toLowerCase() ?? "";
-  if (extension === "pdf") return "PDF";
-  if (["doc", "docx", "pages", "rtf", "txt"].includes(extension)) return "DOC";
-  if (["xls", "xlsx", "csv", "numbers"].includes(extension)) return "XLS";
-  if (["ppt", "pptx", "key"].includes(extension)) return "PPT";
-  if (["jpg", "jpeg", "png", "gif", "webp", "heic"].includes(extension)) return "IMG";
-  return "FILE";
-}
+export { fileTypeLabel };
 
 function addedOn(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -46,6 +39,7 @@ export default function ClassDocuments({ data, userId, onChanged }: { data: Clas
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<DocumentRow | null>(null);
   const [adding, setAdding] = useState(false);
+  const [fromLibrary, setFromLibrary] = useState(false);
   const [status, setStatus] = useState("");
 
   const visible = useMemo(() => {
@@ -56,23 +50,27 @@ export default function ClassDocuments({ data, userId, onChanged }: { data: Clas
   const resources = visible.filter((doc) => doc.kind === "curriculum");
 
   async function remove(doc: DocumentRow) {
-    if (!confirm(`Remove "${doc.title}"? ${doc.kind === "curriculum" ? "It" : "Families and teachers"} will no longer see it.`)) return;
+    if (!confirm(`Remove "${doc.title}" from this class? ${doc.kind === "curriculum" ? "The teaching team" : "Families and teachers"} will no longer see it here. An administrator still has it in the library.`)) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     setStatus("");
-    // The stored file goes first, while the row that proves who may delete it still exists.
-    await supabase.storage.from(PRIVATE_BUCKET).remove([doc.storagePath]);
+    // Only this class's entry goes; the stored file belongs to the library and may be on other classes.
     const { data: removed, error } = await supabase.from("documents").delete().eq("id", doc.id).select("id");
-    if (error || !removed?.length) { setStatus(error?.message ?? "Only a lead teacher can remove this file."); return; }
-    setStatus(`Removed "${doc.title}".`);
+    if (error || !removed?.length) { setStatus(error?.message ?? "You can remove files you added. An administrator has to remove one from the library."); return; }
+    setStatus(`Removed "${doc.title}" from this class.`);
     onChanged();
   }
 
   return <>
     <div className="cls-panel-head">
       <h3 className="cls-section-title">Class documents</h3>
-      {canManage && !adding && <button type="button" className="cls-btn small" onClick={() => setAdding(true)}>Add a file</button>}
+      {canManage && !adding && <div className="cls-actions">
+        {data.hasAdminRole && <button type="button" className="cls-btn quiet small" onClick={() => setFromLibrary(true)}>Add from library</button>}
+        <button type="button" className="cls-btn small" onClick={() => setAdding(true)}>Add a file</button>
+      </div>}
     </div>
+    {fromLibrary && <LibraryPicker classId={data.klass.id} classTitle={data.klass.title} actorUserId={userId} onClose={() => setFromLibrary(false)}
+      onAdded={(message) => { setStatus(message); onChanged(); }} />}
 
     {canManage && adding && <AddFile klassId={data.klass.id} userId={userId} onClose={() => setAdding(false)} onAdded={(message) => { setStatus(message); onChanged(); }} />}
     {!canManage && data.isAssistant && <p className="cls-note">The lead teacher adds and removes files for {data.klass.title}.</p>}

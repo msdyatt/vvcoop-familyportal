@@ -224,6 +224,8 @@ export type ClassPageData = {
    * families); that belongs to the class's teachers.
    */
   isAdmin: boolean;
+  /** Holds the admin role, even when also teaching this class (isAdmin is the view-only case). The library is theirs. */
+  hasAdminRole: boolean;
   /** Their own children enrolled here (any viewer). */
   kids: Kid[];
   teachers: Teacher[];
@@ -284,6 +286,7 @@ export async function loadClassPage(supabase: SupabaseClient, userId: string, cl
     isLead: mine?.assignment_role === "lead",
     isAssistant: mine?.assignment_role === "assistant",
     isAdmin: isAdmin && !mine && !kids.length,
+    hasAdminRole: isAdmin,
     kids,
     teachers: allTeachers.map(teacherFromRow).filter((teacher) => teacher.name).sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === "lead" ? -1 : 1)),
     roster,

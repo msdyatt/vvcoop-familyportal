@@ -7,6 +7,7 @@ import { getSupabaseBrowserClient } from "../../../lib/supabase";
 import { getSignedFileUrl, uploadPrivateFile } from "../../../lib/storage";
 import SubscribeLink from "../subscribe-link";
 import { SchoolYear, formatDate } from "../../../lib/compliance";
+import LibraryPicker from "./library-picker";
 import { ClassBlock, Room, WEEKDAYS, formatBlock, formatBlockTime, formatWeekday } from "../../../lib/schedule";
 import { printElement } from "../../../lib/dom";
 import { CollapsibleRecord, ConfirmDeleteModal, EditableSection, Field, GRADES, GradePicker, formatGrades } from "./admin-ui";
@@ -1109,6 +1110,7 @@ function ClassCurriculum({ classId, classTitle, actorUserId }: { classId: string
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const [pickingFromLibrary, setPickingFromLibrary] = useState(false);
 
   async function load() {
     const supabase = getSupabaseBrowserClient();
@@ -1145,7 +1147,7 @@ function ClassCurriculum({ classId, classTitle, actorUserId }: { classId: string
   }
 
   async function remove(item: ClassFile) {
-    if (!confirm(`Remove "${item.title}"?`)) return;
+    if (!confirm(`Remove "${item.title}" from ${classTitle}? It stays in the Library.`)) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     const { error } = await supabase.from("documents").delete().eq("id", item.id);
@@ -1157,6 +1159,9 @@ function ClassCurriculum({ classId, classTitle, actorUserId }: { classId: string
 
   return <div className="record-section">
     <p className="card-kicker">Curriculum &amp; handouts</p>
+    <div className="row-actions"><button type="button" onClick={() => setPickingFromLibrary(true)}>Add from the library</button></div>
+    {pickingFromLibrary && <LibraryPicker classId={classId} classTitle={classTitle} actorUserId={actorUserId} onClose={() => setPickingFromLibrary(false)}
+      onAdded={(message) => { setStatus(message); load(); }} />}
     <form onSubmit={upload} className="portal-form">
       <label><span className="field-caption">Title</span>
         <input required value={title} onChange={(event) => setTitle(event.target.value)} placeholder={`${classTitle} scope and sequence`} disabled={busy} />
@@ -1166,6 +1171,7 @@ function ClassCurriculum({ classId, classTitle, actorUserId }: { classId: string
         <input required type="file" onChange={(event) => setFile(event.target.files?.[0] ?? null)} disabled={busy} />
       </label>
       <button disabled={busy}>{busy ? "Uploading…" : "Upload class file"}</button>
+      <p className="field-note">Files uploaded here are also kept in the Library.</p>
     </form>
     <p className="admin-form-status" role="status">{status}</p>
     <div className="portal-stack portal-stack-tight">
