@@ -49,6 +49,10 @@ export default function ClassesTab({ actorUserId }: { actorUserId: string }) {
   const [terms, setTerms] = useState<AcademicTerm[]>([]);
   const [yearFilter, setYearFilter] = useState("current");
   const [classFilter, setClassFilter] = useState("all");
+  // Which block (term) and which meeting time to show, and the order. "all" shows everything; "none" shows classes with nothing set.
+  const [termFilter, setTermFilter] = useState("all");
+  const [periodFilter, setPeriodFilter] = useState("all");
+  const [sortBy, setSortBy] = useState<"name" | "block" | "time">("name");
   const [search, setSearch] = useState("");
   const [newTitle, setNewTitle] = useState("");
   const [newPlacement, setNewPlacement] = useState<Placement>({ is_elective: false, subject: null });
@@ -114,18 +118,39 @@ export default function ClassesTab({ actorUserId }: { actorUserId: string }) {
     return classes.filter((row) => row.school_year_id === wanted);
   }, [classes, yearFilter, currentYear]);
 
+  // Blocks and meeting times belong to a school year, so only the viewed year's are offered.
+  const yearTerms = useMemo(() => terms.filter((term) => yearFilter === "all" || term.school_year_id === targetYearId), [terms, yearFilter, targetYearId]);
+  const yearPeriods = useMemo(() => blocks.filter((block) => yearFilter === "all" || !block.school_year_id || block.school_year_id === targetYearId), [blocks, yearFilter, targetYearId]);
+  // A choice left over from another year no longer matches anything on screen, so it counts as "all".
+  const activeTermFilter = termFilter === "all" || termFilter === "none" || yearTerms.some((term) => term.id === termFilter) ? termFilter : "all";
+  const activePeriodFilter = periodFilter === "all" || periodFilter === "none" || yearPeriods.some((block) => block.id === periodFilter) ? periodFilter : "all";
+
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return yearClasses.filter((row) => {
+    const termOrder = new Map(terms.map((term) => [term.id, term.sort_order * 1e4 + Date.parse(term.starts_on) / 1e8]));
+    const blockById = new Map(blocks.map((block) => [block.id, block]));
+    // A class in several blocks sorts by its earliest; one in none goes last.
+    const firstTerm = (row: ClassRow) => row.term_ids.length ? Math.min(...row.term_ids.map((id) => termOrder.get(id) ?? Infinity)) : Infinity;
+    const timeKey = (row: ClassRow) => {
+      const block = row.block_id ? blockById.get(row.block_id) : null;
+      return block ? block.day_of_week * 1e5 + Number(block.starts_at.slice(0, 2)) * 60 + Number(block.starts_at.slice(3, 5)) : Infinity;
+    };
+    const rows = yearClasses.filter((row) => {
       if (query && !`${row.title} ${row.description ?? ""}`.toLowerCase().includes(query)) return false;
       const activeEnrollmentCount = row.enrollments.filter((entry) => entry.status === "active").length;
       if (classFilter === "needs-teachers" && row.teacher_assignments.length >= 2) return false;
       if (classFilter === "empty" && activeEnrollmentCount > 0) return false;
       if (classFilter === "elective" && !row.is_elective) return false;
       if (classFilter === "standard" && row.is_elective) return false;
+      if (activeTermFilter === "none" ? row.term_ids.length > 0 : activeTermFilter !== "all" && !row.term_ids.includes(activeTermFilter)) return false;
+      if (activePeriodFilter === "none" ? !!row.block_id : activePeriodFilter !== "all" && row.block_id !== activePeriodFilter) return false;
       return true;
     });
-  }, [yearClasses, classFilter, search]);
+    if (sortBy === "name") return rows;
+    const key = sortBy === "block" ? firstTerm : timeKey;
+    // Ties (and "nothing set") fall back to the title, which is how the list arrives.
+    return rows.map((row, index) => ({ row, index, k: key(row) })).sort((a, b) => (a.k === b.k ? a.index - b.index : a.k < b.k ? -1 : 1)).map((entry) => entry.row);
+  }, [yearClasses, classFilter, search, activeTermFilter, activePeriodFilter, sortBy, terms, blocks]);
 
   /**
    * Two active classes in one room at one time.
@@ -329,6 +354,27 @@ export default function ClassesTab({ actorUserId }: { actorUserId: string }) {
           <option value="empty">No students enrolled</option>
           <option value="elective">Electives</option>
           <option value="standard">Standard classes</option>
+        </select>
+      </label>
+      <label><span className="field-caption">Block</span>
+        <select value={activeTermFilter} onChange={(event) => setTermFilter(event.target.value)}>
+          <option value="all">All blocks</option>
+          {yearTerms.map((term) => <option key={term.id} value={term.id}>{yearFilter === "all" ? `${term.label} (${years.find((year) => year.id === term.school_year_id)?.label ?? "year"})` : term.label}</option>)}
+          <option value="none">Not in a block</option>
+        </select>
+      </label>
+      <label><span className="field-caption">Meets</span>
+        <select value={activePeriodFilter} onChange={(event) => setPeriodFilter(event.target.value)}>
+          <option value="all">Any day and time</option>
+          {yearPeriods.map((block) => <option key={block.id} value={block.id}>{formatBlock(block)}</option>)}
+          <option value="none">No meeting time</option>
+        </select>
+      </label>
+      <label><span className="field-caption">Sort by</span>
+        <select value={sortBy} onChange={(event) => setSortBy(event.target.value as "name" | "block" | "time")}>
+          <option value="name">Name</option>
+          <option value="block">Block</option>
+          <option value="time">Day and time</option>
         </select>
       </label>
     </div>
