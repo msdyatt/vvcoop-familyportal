@@ -26,6 +26,7 @@ const IntegrationsTab = dynamic(() => import("./integrations-tab"));
 const ActivityTab = dynamic(() => import("./activity-tab"));
 const MessageReportsTab = dynamic(() => import("./message-reports-tab"));
 const DocumentsTab = dynamic(() => import("./documents-tab"));
+const LibraryTab = dynamic(() => import("./library-tab"));
 const ReportsTab = dynamic(() => import("./reports-tab"));
 const DuesTab = dynamic(() => import("./dues-tab"));
 const ExpensesTab = dynamic(() => import("./expenses-tab"));
@@ -39,7 +40,7 @@ const TaxSummaryTab = dynamic(() => import("./tax-summary-tab"));
 const PermissionsTab = dynamic(() => import("./permissions-tab"));
 
 type Invitation = { id: string; email: string; expires_at: string; accepted_at: string | null; families: { display_name: string } | null };
-const TABS = ["dashboard", "inbox", "invitations", "families", "classes", "commitment", "documents", "dues", "expenses", "tax-summary", "news", "broadcasts", "reports", "vault", "deadlines", "activity", "message-reports", "appearance", "integrations", "permissions"] as const;
+const TABS = ["dashboard", "inbox", "invitations", "families", "classes", "commitment", "documents", "library", "dues", "expenses", "tax-summary", "news", "broadcasts", "reports", "vault", "deadlines", "activity", "message-reports", "appearance", "integrations", "permissions"] as const;
 type Tab = (typeof TABS)[number];
 
 async function signOutToEntry() {
@@ -109,7 +110,7 @@ export default function AdminWorkspace() {
   if (access === "denied") return <PortalPage className="portal-state"><p className="eyebrow">Private administrator workspace</p><h1>Administrator access is required.</h1><a href="/family-village">Return to Family Village →</a></PortalPage>;
   return <PortalPage className="admin-live" current="admin" roles={roles} title="Village administration" subtitle="Invite families, manage rosters, and publish news.">
     <label className="admin-mobile-nav"><span>Admin section</span><select value={tab} onChange={(event) => setTab(event.target.value as Tab)}>
-      <option value="dashboard">Overview</option><option value="inbox">Office inbox</option><option value="invitations">Invitations</option><option value="families">Families</option><option value="classes">Classes</option><option value="commitment">Teaching commitment</option><option value="documents">Documents</option><option value="dues">Dues</option><option value="expenses">Expenses</option><option value="tax-summary">Year-end tax summary</option><option value="news">News &amp; calendar</option><option value="broadcasts">Broadcasts</option><option value="reports">Reports</option><option value="vault">Records vault</option><option value="deadlines">Compliance</option><option value="activity">Activity</option><option value="message-reports">Reported messages</option><option value="appearance">Appearance</option><option value="integrations">Integrations</option><option value="permissions">Admin permissions</option>
+      <option value="dashboard">Overview</option><option value="inbox">Office inbox</option><option value="invitations">Invitations</option><option value="families">Families</option><option value="classes">Classes</option><option value="commitment">Teaching commitment</option><option value="documents">Documents</option><option value="library">Library</option><option value="dues">Dues</option><option value="expenses">Expenses</option><option value="tax-summary">Year-end tax summary</option><option value="news">News &amp; calendar</option><option value="broadcasts">Broadcasts</option><option value="reports">Reports</option><option value="vault">Records vault</option><option value="deadlines">Compliance</option><option value="activity">Activity</option><option value="message-reports">Reported messages</option><option value="appearance">Appearance</option><option value="integrations">Integrations</option><option value="permissions">Admin permissions</option>
     </select></label>
     <div className="admin-workspace-layout">
     <nav className="admin-tabs" aria-label="Administration sections">
@@ -120,6 +121,7 @@ export default function AdminWorkspace() {
       <button className={tab === "classes" ? "active" : ""} onClick={() => setTab("classes")}>Classes</button>
       <button className={tab === "commitment" ? "active" : ""} onClick={() => setTab("commitment")}>Teaching commitment</button>
       <button className={tab === "documents" ? "active" : ""} onClick={() => setTab("documents")}>Documents</button>
+      <button className={tab === "library" ? "active" : ""} onClick={() => setTab("library")}>Library</button>
       <button className={tab === "dues" ? "active" : ""} onClick={() => setTab("dues")}>Dues</button>
       <button className={tab === "expenses" ? "active" : ""} onClick={() => setTab("expenses")}>Expenses</button>
       <button className={tab === "tax-summary" ? "active" : ""} onClick={() => setTab("tax-summary")}>Year-end tax summary</button>
@@ -148,6 +150,7 @@ export default function AdminWorkspace() {
     {tab === "classes" && <ClassesTab actorUserId={userId} />}
     {tab === "commitment" && <CommitmentTab />}
         {tab === "documents" && <DocumentsTab actorUserId={userId} />}
+        {tab === "library" && <LibraryTab actorUserId={userId} />}
     {tab === "dues" && <DuesTab actorUserId={userId} />}
     {tab === "expenses" && <ExpensesTab />}
     {/* Board-only areas: the database refuses them too; this just says so up front. */}
