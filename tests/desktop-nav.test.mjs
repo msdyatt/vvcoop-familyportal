@@ -25,7 +25,7 @@ test("every Admin tab belongs to exactly one sidebar group", async () => {
   const grouped = nav.ADMIN_GROUPS.flatMap((group) => group.tabs.map((tab) => tab.id));
   assert.deepEqual([...grouped].sort(), [...tabs].sort());
   assert.equal(new Set(grouped).size, grouped.length, "a tab is in two groups");
-  assert.equal(nav.ADMIN_GROUPS.length, 7);
+  assert.equal(nav.ADMIN_GROUPS.length, 8);
 });
 
 test("the address picks the Admin tab and its group; old Compliance links land on Documents", () => {

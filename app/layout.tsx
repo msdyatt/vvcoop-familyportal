@@ -9,6 +9,7 @@ import "./class-pages.css";
 import "./desktop-nav.css";
 import "./page-layout.css";
 import "./children.css";
+import "./inventory.css";
 import "./records-vault.css";
 import "./teaching-commitment.css";
 import "./messages-desktop.css";
