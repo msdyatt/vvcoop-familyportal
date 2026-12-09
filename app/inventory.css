@@ -7,11 +7,21 @@
 
 .inv { display:grid; gap:14px; align-content:start; min-width:0; }
 
+/* Buttons: zero specificity, so the tabs, chips, links and cards below keep their own look. */
+:where(.inv button) {
+  min-height:40px; padding:0 16px; border:1px solid var(--action); border-radius:10px;
+  background:var(--action); color:var(--cream); font:600 15px var(--sans); cursor:pointer;
+}
+:where(.inv button.ghost) { background:transparent; color:var(--text); border-color:var(--line-strong); }
+:where(.inv button.danger) { background:var(--danger-fill); border-color:var(--danger-fill); color:var(--cream); }
+:where(.inv button:disabled) { opacity:.5; cursor:default; }
+.inv-flash { position:sticky; top:8px; z-index:3; box-shadow:0 6px 18px rgba(var(--shadow-rgb),.18); }
+
 .inv-head { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .inv-head h2 { margin:0; color:var(--text); font:700 clamp(24px,3.4vw,32px) var(--serif); }
 .inv-add { min-height:44px; padding:0 18px; }
 
-.inv-views { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; }
+.inv-views { display:flex; gap:6px; flex-wrap:wrap; }
 .inv-views button {
   flex:none; min-height:40px; padding:0 14px; border-radius:999px;
   background:transparent; color:var(--text); border:1px solid rgba(var(--fg-rgb),.22);
@@ -78,13 +88,13 @@
 .inv-status.overdue { color:var(--danger-text); }
 .inv-status.low { color:var(--danger-text); }
 .inv-status-retired { color:var(--text-muted); font-weight:400; }
-.inv-card-action button { min-height:44px; min-width:96px; padding:0 14px; }
+.inv-card-action button { min-height:44px; min-width:88px; padding:0 12px; }
 
 /* ---------- sheets and forms (inside DetailModal) ---------- */
 
 .inv-sheet { display:grid; gap:14px; }
 .inv-sheet label, .inv-field { display:grid; gap:6px; color:var(--text); font-weight:600; }
-.inv-sheet label > span, .inv-field-label > span, .inv-sheet legend + label small { color:var(--text-muted); font-weight:400; font-size:13px; }
+.inv-label small, .inv-field-label small { color:var(--text-muted); font-weight:400; font-size:13px; margin-left:4px; }
 .inv-sheet input:not([type="radio"]), .inv-sheet select, .inv-sheet textarea { width:100%; min-height:44px; font-size:16px; }
 .inv-sheet textarea { min-height:90px; }
 .inv-sheet-lead { margin:0; color:var(--text-muted); }
@@ -145,7 +155,7 @@
 .inv-detail-footer { display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between; align-items:end; padding-top:8px; border-top:1px solid rgba(var(--fg-rgb),.12); }
 .inv-retire { display:grid; gap:8px; width:100%; }
 .inv-retire label { display:grid; gap:6px; color:var(--text); font-weight:600; }
-.inv-retire label span { color:var(--text-muted); font-weight:400; }
+.inv-retire label small { color:var(--text-muted); font-weight:400; }
 .inv-retire-button { color:var(--danger-text) !important; }
 
 /* ---------- reports and lists ---------- */
@@ -168,14 +178,16 @@
 .inv-table-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .inv-table { width:100%; border-collapse:collapse; font-size:14px; color:var(--text); }
 .inv-table th { text-align:left; color:var(--text-muted); font-weight:600; padding:6px 8px; border-bottom:1px solid rgba(var(--fg-rgb),.2); white-space:nowrap; }
-.inv-table td { padding:8px; border-bottom:1px solid rgba(var(--fg-rgb),.1); vertical-align:top; }
+.inv-table td { padding:8px; min-width:72px; border-bottom:1px solid rgba(var(--fg-rgb),.1); vertical-align:top; }
 .inv-table tr.inv-overdue td { color:var(--danger-text); font-weight:600; }
 .inv-top { display:grid; gap:6px; margin:0; padding-left:22px; color:var(--text); }
 .inv-top li span { display:block; color:var(--text-muted); font-size:14px; }
 
 .inv-lists ul { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
-.inv-lists li, .inv-lists li form { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.inv-lists li > span { display:grid; flex:1; min-width:160px; color:var(--text); }
+.inv-lists li { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:6px; }
+.inv-lists li form { grid-column:1 / -1; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.inv-lists li > span { display:grid; min-width:0; color:var(--text); overflow-wrap:anywhere; }
+.inv-lists li > button { padding:0 10px; }
 .inv-lists li small { color:var(--text-muted); }
 .inv-lists li.inv-hidden > span b { color:var(--text-muted); }
 .inv-lists li form input { flex:1; min-width:160px; min-height:40px; }
@@ -186,10 +198,12 @@
 
 .inv-error { color:var(--danger-text); }
 
-@media (max-width: 380px) {
+@media (max-width: 340px) {
   .inv-card { grid-template-columns:minmax(0,1fr); }
   .inv-card-action { display:flex; }
   .inv-card-action button { flex:1; }
   .inv-detail-facts div { grid-template-columns:1fr; gap:0; }
   .inv-filters { grid-template-columns:1fr 1fr; }
 }
+
+.inv-sheet .inv-field-label { display:block; }

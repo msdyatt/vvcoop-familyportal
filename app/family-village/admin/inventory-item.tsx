@@ -33,7 +33,7 @@ export function PersonPicker({ people, value, onChange, label, optional = false 
     </div>;
   }
   return <div className="inv-field">
-    <label className="inv-field-label" htmlFor="inv-person-search">{label} {optional && <span>optional</span>}</label>
+    <label className="inv-field-label" htmlFor="inv-person-search">{label} {optional && <small>optional</small>}</label>
     <input id="inv-person-search" type="search" autoComplete="off" placeholder="Type a name" value={query} onChange={(e) => setQuery(e.target.value)} />
     {query.trim() && <ul className="inv-person-list">
       {matches.length ? matches.map((p) => <li key={p.id}><button type="button" onClick={() => onChange(p)}><b>{p.name}</b>{p.household && <span>{p.household}</span>}</button></li>)
@@ -57,7 +57,7 @@ export function PlaceFields({ data, location, setLocation, note, setNote, label 
       </select>
     </label>
     {location === NEW_PLACE && setNewPlace && <label>Name of the new place<input value={newPlace ?? ""} maxLength={80} onChange={(e) => setNewPlace(e.target.value)} placeholder="Church storage closet" required /></label>}
-    <label>Shelf or bin <span>optional</span><input value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} placeholder="Top shelf, bin 4" /></label>
+    <label><span className="inv-label">Shelf or bin <small>optional</small></span><input value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} placeholder="Top shelf, bin 4" /></label>
   </div>;
 }
 
@@ -128,17 +128,17 @@ export function ItemForm({ data, item, reload, onSaved, onCancel }: {
     {tracking === "quantity" && <div className="inv-form-row">
       <label>How many<input type="number" inputMode="decimal" min="0" step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} required /></label>
       <label>Unit<input value={unit} maxLength={30} onChange={(e) => setUnit(e.target.value)} placeholder="bags" required /></label>
-      <label>Low at <span>optional</span><input type="number" inputMode="decimal" min="0" step="any" value={low} onChange={(e) => setLow(e.target.value)} placeholder="2" /></label>
+      <label><span className="inv-label">Low at <small>optional</small></span><input type="number" inputMode="decimal" min="0" step="any" value={low} onChange={(e) => setLow(e.target.value)} placeholder="2" /></label>
     </div>}
     <PlaceFields data={data} location={location} setLocation={setLocation} note={locationNote} setNote={setLocationNote} newPlace={newPlace} setNewPlace={setNewPlace} />
-    <label>Photo <span>optional</span><input type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></label>
+    <label><span className="inv-label">Photo <small>optional</small></span><input type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></label>
     <details className="inv-more" open={Boolean(item?.value_cents || item?.serial_number || item?.notes)}>
       <summary>Value, serial number and notes</summary>
       <div className="inv-form-row">
-        <label>{tracking === "quantity" ? "Value of one" : "Value"} <span>optional</span><input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="$0.00" /></label>
-        <label>Serial number <span>optional</span><input value={serial} maxLength={120} onChange={(e) => setSerial(e.target.value)} /></label>
+        <label><span className="inv-label">{tracking === "quantity" ? "Value of one" : "Value"} <small>optional</small></span><input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="$0.00" /></label>
+        <label><span className="inv-label">Serial number <small>optional</small></span><input value={serial} maxLength={120} onChange={(e) => setSerial(e.target.value)} /></label>
       </div>
-      <label>Notes <span>optional</span><textarea value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} /></label>
+      <label><span className="inv-label">Notes <small>optional</small></span><textarea value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} /></label>
     </details>
     {error && <p className="inv-sheet-error" role="alert">{error}</p>}
     <div className="inv-sheet-actions">
@@ -266,7 +266,7 @@ export function ItemModal({ item, loan, data, names, onClose, reload, onAction }
         {photo && !item.retired_at && <button className="ghost" onClick={removePhoto}>Remove photo</button>}
         {mode === "retire"
           ? <form className="inv-retire" onSubmit={retire}>
-              <label>{item.retired_at ? "Note" : "Why is it being retired?"} {item.retired_at && <span>optional</span>}<input name="reason" maxLength={200} required={!item.retired_at} placeholder={item.retired_at ? "" : "Broken, given away, lost"} /></label>
+              <label>{item.retired_at ? "Note" : "Why is it being retired?"} {item.retired_at && <small>optional</small>}<input name="reason" maxLength={200} required={!item.retired_at} placeholder={item.retired_at ? "" : "Broken, given away, lost"} /></label>
               <div className="inv-sheet-actions"><button className={item.retired_at ? "" : "danger"}>{item.retired_at ? "Bring back" : "Retire item"}</button><button type="button" className="ghost" onClick={() => setMode("view")}>Cancel</button></div>
             </form>
           : <button className={item.retired_at ? "ghost" : "ghost inv-retire-button"} onClick={() => setMode("retire")} disabled={Boolean(loan)} title={loan ? "Check it in first" : undefined}>

@@ -8,7 +8,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { getSupabaseBrowserClient } from "../../../lib/supabase";
 import { getSignedFileUrls } from "../../../lib/storage";
-import { formatDueDate } from "../../../lib/dues";
+import { formatDueDate, formatWhen } from "../../../lib/dues";
 import {
   coopToday, formatQuantity, isLowStock, itemStatus, matchesSearch,
   type InventoryCategory, type InventoryItem, type InventoryLoan, type InventoryLocation, type InventoryPerson,
@@ -122,6 +122,12 @@ export default function InventoryTab() {
     setFlash(message);
     await reload();
   }
+  // The confirmation stays in view while scrolling, then goes away by itself.
+  useEffect(() => {
+    if (!flash) return;
+    const timer = window.setTimeout(() => setFlash(""), 8000);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
 
   const openItem = sheet?.kind === "item" ? data.items.find((i) => i.id === sheet.itemId) : undefined;
 
@@ -136,7 +142,7 @@ export default function InventoryTab() {
         <button key={id} role="tab" aria-selected={view === id} className={view === id ? "active" : ""} onClick={() => { setView(id); setFlash(""); }}>{label}</button>)}
     </div>
 
-    {flash && <p className="dues-flash" role="status">{flash}</p>}
+    {flash && <p className="dues-flash inv-flash" role="status">{flash}</p>}
     {error && <p className="dues-flash inv-error" role="alert">{error}</p>}
 
     {view === "items" && <>
@@ -242,8 +248,8 @@ function CheckOutSheet({ item, people, onClose, onDone }: { item: InventoryItem;
   return <DetailModal title={`Check out ${item.name}`} onClose={onClose}>
     <form className="inv-sheet" onSubmit={submit}>
       <PersonPicker people={people} value={person} onChange={setPerson} label="Who is taking it?" />
-      <label>Due back <span>optional</span><input type="date" value={due} min={coopToday()} onChange={(e) => setDue(e.target.value)} /></label>
-      <label>Note <span>optional</span><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="For the science fair" /></label>
+      <label><span className="inv-label">Due back <small>optional</small></span><input type="date" value={due} min={coopToday()} onChange={(e) => setDue(e.target.value)} /></label>
+      <label><span className="inv-label">Note <small>optional</small></span><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="For the science fair" /></label>
       <SheetError text={error} />
       <div className="inv-sheet-actions"><button disabled={busy}>{busy ? "Saving…" : "Check out"}</button><button type="button" className="ghost" onClick={onClose}>Cancel</button></div>
     </form>
@@ -270,9 +276,9 @@ function CheckInSheet({ item, loan, data, personName, onClose, onDone }: {
   }
   return <DetailModal title={`Check in ${item.name}`} onClose={onClose}>
     <form className="inv-sheet" onSubmit={submit}>
-      {loan && <p className="inv-sheet-lead">With {personName(loan.borrower_user_id)} since {formatDueDate(loan.checked_out_at)}.</p>}
+      {loan && <p className="inv-sheet-lead">With {personName(loan.borrower_user_id)} since {formatWhen(loan.checked_out_at)}.</p>}
       <PlaceFields data={data} location={location} setLocation={setLocation} note={locationNote} setNote={setLocationNote} label="Put back at" />
-      <label>Note <span>optional</span><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Came back with a scratch" /></label>
+      <label><span className="inv-label">Note <small>optional</small></span><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Came back with a scratch" /></label>
       <SheetError text={error} />
       <div className="inv-sheet-actions"><button disabled={busy}>{busy ? "Saving…" : "Check in"}</button><button type="button" className="ghost" onClick={onClose}>Cancel</button></div>
     </form>
@@ -307,14 +313,14 @@ function UseSheet({ item, people, onClose, onDone }: { item: InventoryItem; peop
     const { data: left, error: e } = await supabase.rpc("admin_inventory_use", { p_item: item.id, p_amount: n, p_person: person?.id ?? null, p_note: note || null });
     setBusy(false);
     if (e) { setError(e.message); return; }
-    await onDone(`${formatQuantity(n, item.unit)} of ${item.name} taken. ${formatQuantity(left as number, item.unit) || "None"} left.`);
+    await onDone(`${item.name}: ${formatQuantity(n, item.unit)} taken, ${formatQuantity(left as number, item.unit) || "none"} left.`);
   }
   return <DetailModal title={`Use ${item.name}`} onClose={onClose}>
     <form className="inv-sheet" onSubmit={submit}>
       <p className="inv-sheet-lead">{formatQuantity(have, item.unit)} on hand.</p>
       <AmountField value={amount} onChange={setAmount} unit={item.unit} max={have} />
       <PersonPicker people={people} value={person} onChange={setPerson} label="Who took it?" optional />
-      <label>Note <span>optional</span><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Class party" /></label>
+      <label><span className="inv-label">Note <small>optional</small></span><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Class party" /></label>
       <SheetError text={error} />
       <div className="inv-sheet-actions"><button disabled={busy}>{busy ? "Saving…" : "Take or use"}</button><button type="button" className="ghost" onClick={onClose}>Cancel</button></div>
     </form>
@@ -342,7 +348,7 @@ function RestockSheet({ item, onClose, onDone }: { item: InventoryItem; onClose:
     <form className="inv-sheet" onSubmit={submit}>
       <p className="inv-sheet-lead">{formatQuantity(item.quantity, item.unit) || "None"} on hand. How many are you adding?</p>
       <AmountField value={amount} onChange={setAmount} unit={item.unit} />
-      <label>Note <span>optional</span><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Bought at the store" /></label>
+      <label><span className="inv-label">Note <small>optional</small></span><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Bought at the store" /></label>
       <SheetError text={error} />
       <div className="inv-sheet-actions"><button disabled={busy}>{busy ? "Saving…" : "Restock"}</button><button type="button" className="ghost" onClick={onClose}>Cancel</button></div>
     </form>
