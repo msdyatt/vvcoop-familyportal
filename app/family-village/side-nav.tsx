@@ -33,6 +33,7 @@ const PATHS: Record<NavIcon, React.ReactNode> = {
   comms: <path d="M4 6h16v12H4zM4 6l8 7 8-7" />,
   money: <path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18M7 15h3" />,
   records: <path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5" />,
+  inventory: <path d="M3.5 8L12 4l8.5 4v8.5L12 20.5 3.5 16.5zM3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.5 4" />,
   settings: <path d="M12 9a3 3 0 1 1 0 6 3 3 0 1 1 0-6M12 2.5v3M12 18.5v3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M2.5 12h3M18.5 12h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" />,
 };
 
