@@ -142,7 +142,11 @@ begin
   end loop;
 end $$;
 
--- Read only. No insert, update or delete grant: changes go through the functions below.
+-- Read only. Supabase's default privileges give anon and authenticated everything on a new
+-- table (TRUNCATE included, which row-level security does not stop), so take it all back
+-- first, then give signed-in people select. Changes go through the functions below.
+revoke all on public.inventory_categories, public.inventory_locations, public.inventory_items,
+  public.inventory_loans, public.inventory_events from anon, authenticated;
 grant select on public.inventory_categories, public.inventory_locations, public.inventory_items,
   public.inventory_loans, public.inventory_events to authenticated;
 

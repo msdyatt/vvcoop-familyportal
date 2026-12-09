@@ -2,7 +2,7 @@
 -- record use and restocks, and read usage reports. Nobody else sees or changes anything,
 -- the history cannot be rewritten, and photos are admin-only.
 begin;
-select plan(62);
+select plan(63);
 
 insert into auth.users (id, email, aud, role) values
   ('00000000-0000-0000-0000-00000000a001', 'board.inv@example.com', 'authenticated', 'authenticated'),
@@ -58,6 +58,7 @@ select is((select count(*)::int from public.inventory_events where action = 'add
 select throws_ok($$insert into public.inventory_items (name, category_id, tracking, location_id)
   values ('Sneaky', (select id from public.inventory_categories limit 1), 'single', (select id from ids where k = 'closet'))$$, '42501', null, 'no direct insert into items');
 select throws_ok($$update public.inventory_items set quantity = 99$$, '42501', null, 'no direct update of items');
+select throws_ok($$truncate public.inventory_events$$, '42501', null, 'no emptying the history');
 select throws_ok($$insert into public.inventory_events (item_id, action) values ((select id from ids where k = 'candy'), 'used')$$, '42501', null, 'no direct insert into the history');
 select throws_ok($$insert into public.inventory_loans (item_id, borrower_user_id) values ((select id from ids where k = 'projector'), '00000000-0000-0000-0000-00000000a004')$$, '42501', null, 'no direct insert into check-outs');
 
