@@ -23,7 +23,8 @@ insert into public.admin_tiers (user_id, tier) values ('00000000-0000-0000-0000-
 insert into public.admin_tiers (user_id, tier) values ('00000000-0000-0000-0000-00000000a002', 'admin')
   on conflict (user_id) do update set tier = excluded.tier;
 -- This admin has a second factor but has not used it in this session.
-insert into auth.mfa_factors (user_id, status, factor_type) values ('00000000-0000-0000-0000-00000000a006', 'verified', 'totp');
+insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at)
+  values ('00000000-0000-0000-0000-00000000f006', '00000000-0000-0000-0000-00000000a006', 'totp', 'verified', now(), now());
 
 select is((select count(*)::int from public.inventory_categories), 8, 'eight starting categories');
 
