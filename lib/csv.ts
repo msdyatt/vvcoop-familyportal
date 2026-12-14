@@ -11,7 +11,10 @@ export function toCsv(rows: (string | number | null)[][]): string {
 
 /** Triggers a browser download of `content` as `filename`. */
 export function downloadCsv(filename: string, content: string) {
-  const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
+  downloadBlob(filename, new Blob([content], { type: "text/csv;charset=utf-8;" }));
+}
+
+export function downloadBlob(filename: string, blob: Blob) {
   // The iPhone app's native frame hands the file to the phone's share sheet.
   if (nativeFrame()) { void shareBlob(blob, filename).catch(() => {}); return; }
   const url = URL.createObjectURL(blob);

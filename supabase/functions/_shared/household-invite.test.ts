@@ -196,3 +196,11 @@ Deno.test("a missing name or a bad email is refused before anything is touched",
   assertEquals(calls.generateLink, 0);
   assertEquals(db.families.length, 1);
 });
+
+Deno.test("inviting someone who was removed lets them back in", async () => {
+  const { db, users } = world();
+  db.profiles[0].status = "removed";
+  const response = await inviteToHousehold(fakeClient(db, users).client, "admin", invite, send);
+  assertEquals(response.status, 200);
+  assertEquals(db.profiles[0].status, "active");
+});

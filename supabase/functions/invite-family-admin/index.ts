@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.112.3";
 import { logEdgeError } from "../_shared/error-log.ts";
+import { addFamily, sendFamilyInvites, updatePendingAdult, type AddFamilyInput } from "../_shared/add-family.ts";
 import { inviteToHousehold } from "../_shared/household-invite.ts";
 import { manageInvitation } from "../_shared/invitations.ts";
 import { adminResetPassword } from "../_shared/password-reset.ts";
@@ -28,8 +29,11 @@ async function handle(req: Request): Promise<Response> {
     if (profile?.status !== "active" || !role) return json({ error: "Administrator access is required." }, 403);
     if (await needsMfaStepUp(userClient, authorization)) return json({ error: "Complete two-factor verification before continuing." }, 403);
 
-    const body = await req.json().catch(() => null) as { action?: string; invitationId?: string; email?: string; familyName?: string; adminName?: string; note?: string; familyId?: string; userId?: string } | null;
+    const body = await req.json().catch(() => null) as { action?: string; invitationId?: string; email?: string; familyName?: string; adminName?: string; note?: string; familyId?: string; userId?: string; family?: AddFamilyInput; name?: string; phone?: string } | null;
     if (body?.action === "reset-password") return await adminResetPassword(adminClient, user.id, body.userId);
+    if (body?.action === "add-family") return await addFamily(adminClient, user.id, body.family);
+    if (body?.action === "send-family-invites") return await sendFamilyInvites(adminClient, user.id, body.familyId);
+    if (body?.action === "update-added-adult") return await updatePendingAdult(adminClient, user.id, body);
     if (body?.action === "resend" || body?.action === "delete") {
       return await manageInvitation(adminClient, user.id, body.action, body.invitationId);
     }

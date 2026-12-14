@@ -59,6 +59,8 @@ export async function inviteToHousehold(
       if (sameHousehold) return json({ error: `${email} is already in the ${familyName} household.` }, 409);
       const { data: current } = await adminClient.from("families").select("display_name,last_name").eq("id", memberships![0].family_id).maybeSingle();
       const where = current ? `the ${current.last_name || current.display_name} household` : "a household";
+      // Added ahead of time and never emailed: there is no invitation to resend.
+      if (profile.status === "pending") return json({ error: `${email} was added to ${where} and has not been invited yet. Send the invitation from the Families tab.` }, 409);
       const pending = !account.email_confirmed_at && !account.last_sign_in_at;
       return json({
         error: pending
@@ -69,7 +71,7 @@ export async function inviteToHousehold(
     // A pending account (never signed in) with no household is a leftover; the normal
     // invitation path below can reissue its link, so only people who have signed in are re-attached.
     if (account.email_confirmed_at || account.last_sign_in_at) {
-      return await attachExistingAccount(adminClient, actorId, { email, adminName, note: body?.note?.trim(), profileId: profile.id, existingFamily, familyName }, send);
+      return await attachExistingAccount(adminClient, actorId, { email, adminName, note: body?.note?.trim(), profileId: profile.id, status: profile.status, existingFamily, familyName }, send);
     }
   }
 
@@ -86,7 +88,7 @@ async function resolveHousehold(adminClient: AdminClient, existing: { id: string
 
 async function attachExistingAccount(
   adminClient: AdminClient, actorId: string,
-  p: { email: string; adminName: string; note?: string; profileId: string; existingFamily: { id: string } | null; familyName?: string },
+  p: { email: string; adminName: string; note?: string; profileId: string; status: string; existingFamily: { id: string } | null; familyName?: string },
   send: SendInviteEmail,
 ): Promise<Response> {
   const household = await resolveHousehold(adminClient, p.existingFamily, p.familyName!);
@@ -99,6 +101,8 @@ async function attachExistingAccount(
     if (household.created) await adminClient.from("families").delete().eq("id", household.id);
     return json({ error: "That person could not be added to the household. Nothing was changed." }, 500);
   }
+  // Someone removed from the portal (or added ahead and never invited) is let back in by being invited.
+  if (p.status === "removed" || p.status === "pending") await adminClient.from("profiles").update({ status: "active" }).eq("id", p.profileId);
   // Their parent role normally survives a household delete; make sure of it rather than assume.
   const { data: parentRole } = await adminClient.from("user_roles").select("role").eq("user_id", p.profileId).eq("role", "parent").maybeSingle();
   if (!parentRole) await adminClient.from("user_roles").insert({ user_id: p.profileId, role: "parent" });

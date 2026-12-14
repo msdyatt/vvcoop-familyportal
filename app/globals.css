@@ -12874,3 +12874,22 @@ a.messages-file:hover { text-decoration:underline; }
   background:transparent;
   color:var(--text-muted);
 }
+
+/* Adding families ahead of their invitation: the one-family form, the spreadsheet preview,
+   and the bar above the Families list. */
+.intake-toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 16px; }
+.intake-toolbar p { margin:0; flex:1; min-width:220px; color:var(--text-muted); font-size:13px; }
+.intake-toolbar button, .intake-actions button, .intake-form button { min-height:40px; padding:9px 16px; cursor:pointer; }
+.intake-toolbar button:not(.ghost), .intake-actions button:not(.ghost) { border:0; background:var(--action); color:var(--cream); font-weight:700; }
+.intake-toolbar button:disabled, .intake-actions button:disabled { opacity:.55; cursor:default; }
+.intake-toolbar.intake-overview p { order:-1; flex-basis:100%; }
+.intake-form { display:grid; gap:14px; }
+.intake-form label { display:grid; gap:6px; color:var(--text-muted); font-size:12px; font-weight:700; }
+.intake-form input, .intake-form select { min-width:0; width:100%; }
+.intake-form fieldset { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; min-width:0; margin:0; padding:14px; border:1px solid rgba(var(--fg-rgb),.18); }
+.intake-form legend { padding:0 6px; font-size:12px; font-weight:700; }
+.intake-form fieldset button { justify-self:start; align-self:end; }
+.intake-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin:14px 0 0; }
+.intake-list { display:grid; gap:10px; margin:0 0 16px; padding:0; list-style:none; }
+.intake-list li { display:grid; gap:3px; padding:10px 12px; border:1px solid rgba(var(--fg-rgb),.14); font-size:13px; overflow-wrap:anywhere; }
+.intake-warning { color:var(--danger-text); }
