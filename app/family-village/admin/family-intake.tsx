@@ -2,8 +2,9 @@
 
 import { ChangeEvent, FormEvent, useState } from "react";
 import { functionErrorMessage, getSupabaseBrowserClient } from "../../../lib/supabase";
-import { downloadCsv, toCsv } from "../../../lib/csv";
-import { IMPORT_GRADES, ImportResult, NewAdult, NewChild, NewFamily, parseCsv, readFamilyRows, templateRows } from "../../../lib/family-import";
+import { downloadBlob } from "../../../lib/csv";
+import { IMPORT_GRADES, ImportResult, NewAdult, NewChild, NewFamily, parseCsv, readFamilyRows } from "../../../lib/family-import";
+import { readXlsx } from "../../../lib/xlsx-read";
 import DetailModal from "../detail-modal";
 
 /** Who is already in the portal, so the preview can say so before anything is sent to the server. */
@@ -79,11 +80,12 @@ export function AddFamilyModal({ onClose, onAdded }: { onClose: () => void; onAd
   </DetailModal>;
 }
 
-/** Excel does not always save UTF-8; anything that is not is read as the usual Windows encoding. */
-async function readText(file: File): Promise<string> {
+/** The rows of a .xlsx or .csv file. Excel does not always save CSV as UTF-8; anything that is not is read as the usual Windows encoding. */
+async function readRows(file: File): Promise<string[][]> {
   const bytes = await file.arrayBuffer();
-  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
-  catch { return new TextDecoder("windows-1252").decode(bytes); }
+  if (/\.xlsx$/i.test(file.name)) return await readXlsx(bytes);
+  try { return parseCsv(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+  catch { return parseCsv(new TextDecoder("windows-1252").decode(bytes)); }
 }
 
 /** Marks households whose adults are already in the portal, so they are skipped. */
@@ -117,9 +119,17 @@ export function ImportFamiliesModal({ known, onClose, onImported }: { known: Kno
     event.target.value = "";
     if (!file) return;
     setProblem(""); setResult(null); setOutcomes([]); setDone(false);
-    if (!/\.(csv|txt)$/i.test(file.name)) { setProblem("Save the spreadsheet as CSV first (File, then Download or Save As), and choose that file."); return; }
-    if (file.size > 1_000_000) { setProblem("That file is too large to be a family list."); return; }
-    setResult(checkAgainstPortal(readFamilyRows(parseCsv(await readText(file))), known));
+    if (!/\.(xlsx|csv)$/i.test(file.name)) { setProblem("Choose an Excel (.xlsx) or CSV file. From Numbers or Google Sheets, export to Excel first."); return; }
+    if (file.size > 3_000_000) { setProblem("That file is too large to be a family list."); return; }
+    try { setResult(checkAgainstPortal(readFamilyRows(await readRows(file)), known)); }
+    catch (error) { setProblem(error instanceof Error ? error.message : "That file could not be read."); }
+  }
+
+  async function downloadTemplate() {
+    setProblem("");
+    const response = await fetch("/family-import-template.xlsx").catch(() => null);
+    if (!response?.ok) { setProblem("The template could not be downloaded. Try again."); return; }
+    downloadBlob("family-import-template.xlsx", await response.blob());
   }
 
   async function run() {
@@ -138,13 +148,15 @@ export function ImportFamiliesModal({ known, onClose, onImported }: { known: Kno
   const added = outcomes.filter((outcome) => outcome.ok).length;
 
   return <DetailModal title="Import families" onClose={() => { if (!busy) onClose(); }}>
-    <p className="field-note">One row per person. Rows with the same family name become one household. Delete the example rows, save as CSV, and choose the file. Nothing is emailed.</p>
+    <p className="field-note">Fill in the template, one row per person, then choose the file here. Nothing is emailed.</p>
     <div className="intake-actions">
-      <button type="button" className="ghost" onClick={() => downloadCsv("family-import-template.csv", toCsv(templateRows()))} disabled={busy}>Download the template</button>
-      <label className="file-drop"><span className="field-caption">Filled-in spreadsheet (.csv)</span><input type="file" accept=".csv,text/csv" onChange={choose} disabled={busy} /></label>
+      <button type="button" className="ghost" onClick={downloadTemplate} disabled={busy}>Download the template</button>
+      <label className="file-drop"><span className="field-caption">Filled-in spreadsheet (.xlsx or .csv)</span><input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={choose} disabled={busy} /></label>
     </div>
     {problem && <p className="admin-form-status" role="alert">{problem}</p>}
     {result?.problems.map((item) => <p key={`${item.row}-${item.message}`} className="admin-form-status" role="alert">Row {item.row}: {item.message}</p>)}
+
+    {result && !result.families.length && !result.problems.length && <p className="admin-form-status" role="status">There is nobody in that file yet. Fill in the rows under the column names.</p>}
 
     {result && !done && <>
       {ready.length > 0 && <>
@@ -153,6 +165,7 @@ export function ImportFamiliesModal({ known, onClose, onImported }: { known: Kno
           <b>{family.label}</b>
           <span>{family.adults.map((adult) => `${adult.name} (${adult.email})`).join(", ")}</span>
           <span>{family.children.length ? family.children.map((child) => child.firstName).join(", ") : "No children"}</span>
+          {family.note && <span className="intake-warning">{family.note}</span>}
           {known.names.has(family.familyName.toLowerCase()) && <span className="intake-warning">There is already a {family.familyName} household. This will add a second one.</span>}
         </li>)}</ul>
       </>}
