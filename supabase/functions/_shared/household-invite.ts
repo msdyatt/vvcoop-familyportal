@@ -59,6 +59,8 @@ export async function inviteToHousehold(
       if (sameHousehold) return json({ error: `${email} is already in the ${familyName} household.` }, 409);
       const { data: current } = await adminClient.from("families").select("display_name,last_name").eq("id", memberships![0].family_id).maybeSingle();
       const where = current ? `the ${current.last_name || current.display_name} household` : "a household";
+      // Added ahead of time and never emailed: there is no invitation to resend.
+      if (profile.status === "pending") return json({ error: `${email} was added to ${where} and has not been invited yet. Send the invitation from the Families tab.` }, 409);
       const pending = !account.email_confirmed_at && !account.last_sign_in_at;
       return json({
         error: pending

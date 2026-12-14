@@ -9,6 +9,7 @@ import ChildDetail from "../child-detail";
 import Avatar from "../avatar";
 import { CollapsibleRecord, ConfirmDeleteModal, EditableSection, Field, GRADES } from "./admin-ui";
 import FamilyDocuments from "./family-documents";
+import { AddFamilyModal, ImportFamiliesModal, KnownHouseholds } from "./family-intake";
 import { FamilyRequirement, Requirement, activeAdults, isSettled, statusLabel, statusTone } from "../../../lib/compliance";
 
 type Child = {
@@ -25,6 +26,10 @@ type TeacherLink = { user_id: string; class_id: string };
 
 const ASSIGNABLE_ROLES = ["teacher", "admin"];
 
+/** Added but never emailed: their account stays "pending" until the invitation is sent. */
+const uninvited = (family: Family) => family.family_members.filter((member) => member.profiles?.status === "pending");
+const people = (count: number) => `${count} ${count === 1 ? "person" : "people"}`;
+
 export default function FamiliesTab({ actorUserId }: { actorUserId: string }) {
   const [families, setFamilies] = useState<Family[]>([]);
   const [roleMap, setRoleMap] = useState<Record<string, string[]>>({});
@@ -36,6 +41,8 @@ export default function FamiliesTab({ actorUserId }: { actorUserId: string }) {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState("");
+  const [intake, setIntake] = useState<"add" | "import" | null>(null);
+  const [inviting, setInviting] = useState("");
 
   async function load() {
     const supabase = getSupabaseBrowserClient();
@@ -115,6 +122,7 @@ export default function FamiliesTab({ actorUserId }: { actorUserId: string }) {
     return families.filter((family) => {
       const info = metricsByFamily.get(family.id)!;
       if (query && !`${family.last_name ?? ""} ${family.display_name} ${family.family_members.map((member) => `${member.profiles?.display_name ?? ""} ${member.profiles?.email ?? ""}`).join(" ")}`.toLowerCase().includes(query)) return false;
+      if (filter === "uninvited" && !uninvited(family).length) return false;
       if (filter === "unpaid" && info.unpaid === 0) return false;
       if (filter === "unsigned" && info.unsigned === 0) return false;
       if (filter === "teaching" && info.taughtClasses === 0) return false;
@@ -234,6 +242,40 @@ export default function FamiliesTab({ actorUserId }: { actorUserId: string }) {
     const { data, error } = await supabase.functions.invoke("invite-family-admin", { body: { familyId, adminName: adultName, email, note } });
     if (error || data?.error) return await functionErrorMessage(error, data, "The invitation could not be sent.");
     setStatus(data?.warning ?? data?.message ?? `Invitation sent to ${email}.`);
+    await load();
+    return null;
+  }
+
+  /** Emails every adult in these households who has not been invited, one household at a time. */
+  async function sendInvitations(targets: Family[]) {
+    const count = targets.reduce((total, family) => total + uninvited(family).length, 0);
+    if (!count) return;
+    const where = targets.length === 1 ? `the ${targets[0].last_name || targets[0].display_name} household` : `${targets.length} households`;
+    if (!confirm(`Email an invitation to ${people(count)} in ${where}?\n\nEach link works for 24 hours. After that they can use “Forgot your password?” on the sign-in page.`)) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    let sent = 0;
+    const problems: string[] = [];
+    for (const [index, family] of targets.entries()) {
+      setInviting(targets.length === 1 ? "Sending…" : `Sending ${index + 1} of ${targets.length}…`);
+      // A short gap keeps a long run under the email service's rate limit.
+      if (index > 0) await new Promise((resolve) => setTimeout(resolve, 600));
+      const { data, error } = await supabase.functions.invoke("invite-family-admin", { body: { action: "send-family-invites", familyId: family.id } });
+      if (error || data?.error) { problems.push(`${family.last_name || family.display_name}: ${await functionErrorMessage(error, data, "the invitation could not be sent.")}`); continue; }
+      sent += (data?.sent ?? []).length;
+      for (const failure of (data?.failed ?? []) as { email: string; error: string }[]) problems.push(`${failure.email}: ${failure.error}`);
+    }
+    setInviting("");
+    await load();
+    setStatus(`Invitation${sent === 1 ? "" : "s"} sent to ${people(sent)}.${problems.length ? ` Not sent: ${problems.join(" · ")}` : ""}`);
+  }
+
+  async function updateAddedAdult(userId: string, name: string, email: string, phone: string) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return "The portal is not connected to Supabase.";
+    const { data, error } = await supabase.functions.invoke("invite-family-admin", { body: { action: "update-added-adult", userId, name, email, phone } });
+    if (error || data?.error) return await functionErrorMessage(error, data, "Their details could not be saved.");
+    setStatus(`Saved ${name}.`);
     await load();
     return null;
   }
@@ -362,7 +404,23 @@ export default function FamiliesTab({ actorUserId }: { actorUserId: string }) {
 
   if (loading) return <p>Loading households…</p>;
 
+  const waiting = families.filter((family) => uninvited(family).length > 0);
+  const waitingPeople = waiting.reduce((total, family) => total + uninvited(family).length, 0);
+  const known: KnownHouseholds = {
+    emails: new Map(families.flatMap((family) => family.family_members.flatMap((member) => (member.profiles?.email ? [[member.profiles.email.toLowerCase(), family.last_name || family.display_name] as const] : [])))),
+    names: new Set(families.map((family) => (family.last_name || family.display_name).toLowerCase())),
+  };
+
   return <section className="family-manage">
+    <div className="intake-toolbar intake-overview">
+      <button type="button" onClick={() => setIntake("add")}>Add a family</button>
+      <button type="button" className="ghost" onClick={() => setIntake("import")}>Import a spreadsheet</button>
+      <p>{waiting.length ? `${waiting.length} household${waiting.length === 1 ? " has" : "s have"} not been invited yet.` : "Families added here are not emailed until you send their invitation."}</p>
+      {waiting.length > 0 && <>
+        <button type="button" className="ghost" onClick={() => setFilter("uninvited")}>Show them</button>
+        <button type="button" disabled={Boolean(inviting)} onClick={() => sendInvitations(waiting)}>{inviting || `Send all invitations (${waitingPeople})`}</button>
+      </>}
+    </div>
     <p className="admin-form-status" role="status">{status || `${families.length} household${families.length === 1 ? "" : "s"}. Open one to see its details; nothing is editable until you choose to edit it.`}</p>
     <div className="summary-filter-cards" aria-label="Household summaries">
       <button className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}><b>{families.length}</b><span>All families</span></button>
@@ -373,18 +431,20 @@ export default function FamiliesTab({ actorUserId }: { actorUserId: string }) {
     <div className="list-filters">
       <label><span className="field-caption">Find a family</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or email" /></label>
       <label><span className="field-caption">Show</span><select value={filter} onChange={(event) => setFilter(event.target.value)}>
-        <option value="all">All families</option><option value="unpaid">Unpaid dues</option><option value="unsigned">Unsigned paperwork</option><option value="teaching">Teaching families</option><option value="non-teaching">Non-teaching families</option><option value="missing">Children missing a time slot</option><option value="no-kids">No children assigned</option>
+        <option value="all">All families</option><option value="uninvited">Not invited yet</option><option value="unpaid">Unpaid dues</option><option value="unsigned">Unsigned paperwork</option><option value="teaching">Teaching families</option><option value="non-teaching">Non-teaching families</option><option value="missing">Children missing a time slot</option><option value="no-kids">No children assigned</option>
       </select></label>
       <p className="compliance-summary">{visibleFamilies.length} shown</p>
     </div>
     <div className="family-manage-list">
-      {visibleFamilies.map((family) => <FamilyCard key={family.id} family={family} allFamilies={families} roleMap={roleMap} compliance={compliance.filter((row) => row.family_id === family.id)} metrics={metricsByFamily.get(family.id)!} avatarUrls={avatarUrls} onSaveFamily={saveFamily} onSaveChild={saveChild} onAddChild={addChild} onDeleteChild={deleteChild} onMoveChild={moveChild} onUploadAvatar={uploadChildAvatar} onRemoveUser={removeUser} onDeleteAccount={deleteAccount} onDeleteHousehold={deleteHousehold} onResetPassword={resetPassword} onGrantRole={grantRole} onRevokeRole={revokeRole} onInviteAdult={inviteAdult} />)}
+      {visibleFamilies.map((family) => <FamilyCard key={family.id} family={family} allFamilies={families} roleMap={roleMap} compliance={compliance.filter((row) => row.family_id === family.id)} metrics={metricsByFamily.get(family.id)!} avatarUrls={avatarUrls} onSaveFamily={saveFamily} onSaveChild={saveChild} onAddChild={addChild} onDeleteChild={deleteChild} onMoveChild={moveChild} onUploadAvatar={uploadChildAvatar} onRemoveUser={removeUser} onDeleteAccount={deleteAccount} onDeleteHousehold={deleteHousehold} onResetPassword={resetPassword} onGrantRole={grantRole} onRevokeRole={revokeRole} onInviteAdult={inviteAdult} onSendInvitations={(row) => sendInvitations([row])} inviting={Boolean(inviting)} onUpdateAddedAdult={updateAddedAdult} />)}
       {!visibleFamilies.length && <p className="portal-empty">No households match those filters.</p>}
     </div>
+    {intake === "add" && <AddFamilyModal onClose={() => setIntake(null)} onAdded={async (message) => { setIntake(null); await load(); setStatus(message); }} />}
+    {intake === "import" && <ImportFamiliesModal known={known} onClose={() => setIntake(null)} onImported={load} />}
   </section>;
 }
 
-function FamilyCard({ family, allFamilies, roleMap, compliance, metrics, avatarUrls, onSaveFamily, onSaveChild, onAddChild, onDeleteChild, onMoveChild, onUploadAvatar, onRemoveUser, onDeleteAccount, onDeleteHousehold, onResetPassword, onGrantRole, onRevokeRole, onInviteAdult }: {
+function FamilyCard({ family, allFamilies, roleMap, compliance, metrics, avatarUrls, onSaveFamily, onSaveChild, onAddChild, onDeleteChild, onMoveChild, onUploadAvatar, onRemoveUser, onDeleteAccount, onDeleteHousehold, onResetPassword, onGrantRole, onRevokeRole, onInviteAdult, onSendInvitations, inviting, onUpdateAddedAdult }: {
   family: Family;
   allFamilies: Family[];
   roleMap: Record<string, string[]>;
@@ -404,6 +464,9 @@ function FamilyCard({ family, allFamilies, roleMap, compliance, metrics, avatarU
   onGrantRole: (userId: string, role: string) => void;
   onRevokeRole: (userId: string, role: string) => void;
   onInviteAdult: (familyId: string, adultName: string, email: string, note: string) => Promise<string | null>;
+  onSendInvitations: (family: Family) => void;
+  inviting: boolean;
+  onUpdateAddedAdult: (userId: string, name: string, email: string, phone: string) => Promise<string | null>;
 }) {
   const [lastName, setLastName] = useState(family.last_name ?? family.display_name ?? "");
   const [children, setChildren] = useState(family.children ?? []);
@@ -430,17 +493,23 @@ function FamilyCard({ family, allFamilies, roleMap, compliance, metrics, avatarU
   const activeChildren = children.filter((child) => child.active);
   const outstanding = compliance.filter((row) => row.requirements && !isSettled(row.status)).length;
   const name = family.last_name || family.display_name;
+  const notInvited = uninvited(family).length;
 
   return <CollapsibleRecord
     summary={<b>{name}</b>}
     meta={`${adults.length} adult${adults.length === 1 ? "" : "s"} · ${activeChildren.length} child${activeChildren.length === 1 ? "" : "ren"} · teaches ${metrics.taughtClasses} class${metrics.taughtClasses === 1 ? "" : "es"}`}
-    chips={compliance.length > 0
-      ? <span className={`status-pill ${outstanding ? "outstanding" : "complete"}`}>
-          {outstanding ? `${outstanding} outstanding` : "Up to date"}
-        </span>
-      : null}
+    chips={<>
+      {notInvited > 0 && <span className="status-pill pending">Not invited</span>}
+      {compliance.length > 0 && <span className={`status-pill ${outstanding ? "outstanding" : "complete"}`}>
+        {outstanding ? `${outstanding} outstanding` : "Up to date"}
+      </span>}
+    </>}
   >
-    {(metrics.unpaid > 0 || metrics.unsigned > 0) && adults[0]?.profiles?.email && <ReminderBar familyId={family.id} unpaid={metrics.unpaid} unsigned={metrics.unsigned} />}
+    {notInvited > 0 && <div className="intake-toolbar">
+      <p>{people(notInvited)} in this household {notInvited === 1 ? "has" : "have"} not been emailed yet.</p>
+      <button type="button" disabled={inviting} onClick={() => onSendInvitations(family)}>{inviting ? "Sending…" : "Send invitation"}</button>
+    </div>}
+    {(metrics.unpaid > 0 || metrics.unsigned > 0) && adults.some((member) => member.profiles?.status === "active") && <ReminderBar familyId={family.id} unpaid={metrics.unpaid} unsigned={metrics.unsigned} />}
     <EditableSection
       label="Household"
       onSave={() => onSaveFamily({ ...family, display_name: lastName, last_name: lastName })}
@@ -467,10 +536,11 @@ function FamilyCard({ family, allFamilies, roleMap, compliance, metrics, avatarU
         const roles = roleMap[member.user_id] ?? [];
         return <div className="member-row" key={member.user_id}>
           <div className="member-identity">
-            <b>{member.profiles?.display_name || "Unnamed"} {family.last_name}</b>
+            {/* A full name stands alone; a first name takes the household's surname. */}
+            <b>{member.profiles?.display_name?.trim().includes(" ") ? member.profiles.display_name : `${member.profiles?.display_name || "Unnamed"} ${family.last_name ?? ""}`}</b>
             <span>{member.profiles?.email}</span>
             <span>{member.profiles?.phone || "No phone on file"}</span>
-            <span className="member-meta">{member.relationship} · {member.profiles?.status}</span>
+            <span className="member-meta">{member.relationship} · {member.profiles?.status === "pending" ? "not invited yet" : member.profiles?.status}</span>
           </div>
           <div className="role-chips">
             {ASSIGNABLE_ROLES.map((role) => <button key={role} className={`role-chip${roles.includes(role) ? " active" : ""}`}
@@ -480,7 +550,9 @@ function FamilyCard({ family, allFamilies, roleMap, compliance, metrics, avatarU
           </div>
           {roles.includes("admin") && !adminAccess.loading && !canManageAdmins && <AskBoardAdmin permission="manage_permissions">Removing an admin&rsquo;s access or account needs the &ldquo;Admin permissions&rdquo; permission.</AskBoardAdmin>}
           <div className="row-actions">
-            <button disabled={roles.includes("admin") && !canManageAdmins} onClick={() => onResetPassword(member.user_id, member.profiles?.display_name || member.profiles?.email || "this person")}>Reset password</button>
+            {member.profiles?.status === "pending"
+              ? !roles.includes("admin") && <EditAddedAdult userId={member.user_id} profile={member.profiles} onSave={onUpdateAddedAdult} />
+              : <button disabled={roles.includes("admin") && !canManageAdmins} onClick={() => onResetPassword(member.user_id, member.profiles?.display_name || member.profiles?.email || "this person")}>Reset password</button>}
             <button className="danger" disabled={roles.includes("admin") && !canManageAdmins} onClick={() => onRemoveUser(family.id, member.user_id, member.profiles?.display_name || member.profiles?.email || "")}>Remove access</button>
             <button className="danger" disabled={roles.includes("admin") && !canManageAdmins} onClick={() => setDeletingPerson({ userId: member.user_id, name: member.profiles?.display_name || member.profiles?.email || "this person" })}>Delete account</button>
           </div>
@@ -645,6 +717,38 @@ function InviteAdult({ familyId, onInvite }: { familyId: string; onInvite: (fami
     <div className="row-actions">
       <button type="button" disabled={busy || !name.trim() || !email.trim()} onClick={send}>{busy ? "Sending…" : "Send invitation"}</button>
       <button type="button" className="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
+    </div>
+    {error && <p className="admin-form-status" role="status">{error}</p>}
+  </div>;
+}
+
+/** Fixes a name, address or phone before the invitation goes out. */
+function EditAddedAdult({ userId, profile, onSave }: { userId: string; profile: NonNullable<Member["profiles"]>; onSave: (userId: string, name: string, email: string, phone: string) => Promise<string | null> }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    const failure = await onSave(userId, name.trim(), email.trim(), phone.trim());
+    setBusy(false);
+    if (failure) { setError(failure); return; }
+    setOpen(false);
+  }
+
+  if (!open) return <button type="button" onClick={() => { setName(profile.display_name ?? ""); setEmail(profile.email); setPhone(profile.phone ?? ""); setError(""); setOpen(true); }}>Edit</button>;
+
+  return <div className="add-child-row">
+    <label>Full name<input value={name} onChange={(event) => setName(event.target.value)} disabled={busy} /></label>
+    <label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={busy} /></label>
+    <label>Phone<input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} disabled={busy} /></label>
+    <div className="row-actions">
+      <button type="button" disabled={busy || !name.trim() || !email.trim()} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+      <button type="button" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
     </div>
     {error && <p className="admin-form-status" role="status">{error}</p>}
   </div>;
