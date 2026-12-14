@@ -81,21 +81,21 @@ export async function addFamily(adminClient: AdminClient, actorId: string, input
   if ("error" in family) return json({ error: family.error }, 400);
 
   // Settle every address before writing anything.
-  const existing = new Map<string, { id: string }>();
+  const existing = new Map<string, { id: string; status: string }>();
   for (const adult of family.adults) {
     const { data: profile } = await adminClient.from("profiles").select("id,status").eq("email", adult.email).maybeSingle();
     if (!profile) continue;
     const where = await householdOf(adminClient, profile.id);
     if (where) return json({ error: `${adult.email} already belongs to ${where}.` }, 409);
-    if (profile.status === "removed" || profile.status === "suspended") {
-      return json({ error: `${adult.email} belongs to an account that was ${profile.status}. Delete that account before adding them again.` }, 409);
-    }
-    existing.set(adult.email, { id: profile.id });
+    if (profile.status === "suspended") return json({ error: `${adult.email} belongs to a suspended account, so they cannot be added.` }, 409);
+    existing.set(adult.email, { id: profile.id, status: profile.status });
   }
 
   const createdUsers: string[] = [];
+  const restored: { id: string; email: string }[] = [];
   let familyId: string | null = null;
   const undo = async (error: string) => {
+    for (const { id } of restored) await adminClient.from("profiles").update({ status: "removed" }).eq("id", id);
     if (familyId) await adminClient.from("families").delete().eq("id", familyId);
     for (const id of createdUsers) await adminClient.auth.admin.deleteUser(id);
     return json({ error: `${error} Nothing was added.` }, 500);
@@ -108,7 +108,8 @@ export async function addFamily(adminClient: AdminClient, actorId: string, input
 
   const attached: string[] = [];
   for (const [index, adult] of family.adults.entries()) {
-    let userId = existing.get(adult.email)?.id;
+    const account = existing.get(adult.email);
+    let userId = account?.id;
     const isNew = !userId;
     if (!userId) {
       // createUser never emails anyone; the address is confirmed when they use their invitation.
@@ -116,7 +117,7 @@ export async function addFamily(adminClient: AdminClient, actorId: string, input
       if (error || !data.user) return await undo(`The account for ${adult.email} could not be created${error ? `: ${error.message}` : ""}.`);
       userId = data.user.id;
       createdUsers.push(userId);
-    } else {
+    } else if (account!.status === "active") {
       attached.push(adult.email);
     }
 
@@ -133,6 +134,13 @@ export async function addFamily(adminClient: AdminClient, actorId: string, input
     if (Object.keys(details).length) {
       const { error } = await adminClient.from("profiles").update(details).eq("id", userId);
       if (error) return await undo(`${adult.name}'s details could not be saved.`);
+    }
+
+    // Someone removed earlier comes back the same way a new person arrives: quiet until invited.
+    if (account?.status === "removed") {
+      const { error } = await adminClient.from("profiles").update({ status: "pending" }).eq("id", userId);
+      if (error) return await undo(`${adult.name}'s account could not be restored.`);
+      restored.push({ id: userId, email: adult.email });
     }
 
     const { error: memberError } = await adminClient.from("family_members").insert({ family_id: familyId, user_id: userId, relationship: index === 0 ? "Family administrator" : "Household adult" });
@@ -161,7 +169,7 @@ export async function addFamily(adminClient: AdminClient, actorId: string, input
     actor_user_id: actorId, action: "family_added", subject_type: "family", subject_id: familyId,
     detail: { family_name: family.familyName, adults: family.adults.length, children: family.children.length },
   });
-  return json({ ok: true, familyId, familyName: family.familyName, attached });
+  return json({ ok: true, familyId, familyName: family.familyName, attached, restored: restored.map((person) => person.email) });
 }
 
 /** Emails the invitation to each adult in the household who has not had one. */
@@ -231,9 +239,8 @@ export async function updatePendingAdult(adminClient: AdminClient, actorId: stri
   if (!profile) return json({ error: "That person could not be found." }, 404);
   const account = (await adminClient.auth.admin.getUserById(profile.id)).data.user;
   // Once invited, their sign-in address is theirs to change.
-  if (!account || profile.status !== "pending" || account.email_confirmed_at || account.last_sign_in_at) {
-    return json({ error: "Only someone who has not been invited yet can be edited here." }, 409);
-  }
+  if (!account || profile.status !== "pending") return json({ error: "Only someone who has not been invited yet can be edited here." }, 409);
+  if (account.email_confirmed_at || account.last_sign_in_at) return json({ error: "They have signed in before, so their login details are theirs to change." }, 409);
 
   // Changing an admin's sign-in address would hand over their access; that is a board matter.
   const { data: adminRole } = await adminClient.from("user_roles").select("role").eq("user_id", profile.id).eq("role", "admin").maybeSingle();

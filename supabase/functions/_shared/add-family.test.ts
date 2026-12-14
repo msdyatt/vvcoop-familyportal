@@ -103,6 +103,44 @@ Deno.test("an address that is already in a household stops the whole family, bef
   assertEquals(db.profiles.length, 1);
 });
 
+Deno.test("someone removed earlier can be added again, and is let back in by the invitation", async () => {
+  const { db, users } = world();
+  db.profiles.push({ id: "u-old", email: "jordan@family.test", display_name: "Jordan", status: "removed", is_demo: false });
+  users["u-old"] = { email: "jordan@family.test", email_confirmed_at: "2026-10-01", last_sign_in_at: "2026-10-01" };
+  const { client, calls } = fakeClient(db, users);
+  sent.length = 0;
+
+  const added = await (await addFamily(client, "admin", { familyName: "Rivera", adults: [rivera.adults[0]] })).json();
+  assertEquals(added.restored, ["jordan@family.test"]);
+  assertEquals(added.attached, []);
+  assertEquals(db.profiles[0].status, "pending");
+  assertEquals(db.profiles.length, 1);
+  assertEquals(sent.length, 0);
+
+  const invited = await (await sendFamilyInvites(client, "admin", db.families[0].id as string, send, pause)).json();
+  assertEquals(invited.sent, ["jordan@family.test"]);
+  assertEquals(db.profiles[0].status, "active");
+  assertEquals(calls.generateLink, 0, "they keep their login, so there is no new password link");
+});
+
+Deno.test("if adding fails, a removed account stays removed", async () => {
+  const { db, users } = world();
+  db.profiles.push({ id: "u-old", email: "jordan@family.test", status: "removed" });
+  const { client, calls } = fakeClient(db, users, { failInsertInto: "children" });
+  const response = await addFamily(client, "admin", rivera);
+  assertEquals(response.status, 500);
+  assertEquals(db.profiles.find((row) => row.id === "u-old")!.status, "removed");
+  assertEquals(calls.deleteUser.length, 1, "only the account made just now is deleted");
+});
+
+Deno.test("a suspended account is still refused", async () => {
+  const { db, users } = world();
+  db.profiles.push({ id: "u-s", email: "jordan@family.test", status: "suspended" });
+  const response = await addFamily(fakeClient(db, users).client, "admin", rivera);
+  assertEquals(response.status, 409);
+  assertEquals(db.families.length, 0);
+});
+
 Deno.test("a failure part way through takes back the household and the new accounts", async () => {
   const { db, users } = world();
   const { client, calls } = fakeClient(db, users, { failInsertInto: "children" });

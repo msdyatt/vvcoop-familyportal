@@ -17,7 +17,12 @@ async function addFamily(family: NewFamily): Promise<{ ok: boolean; message: str
   const { data, error } = await supabase.functions.invoke("invite-family-admin", { body: { action: "add-family", family } });
   if (error || data?.error) return { ok: false, message: await functionErrorMessage(error, data, "That family could not be added.") };
   const attached = (data?.attached ?? []) as string[];
-  return { ok: true, message: attached.length ? `${attached.join(", ")} already had a login, so they can see this household now.` : "Added." };
+  const restored = (data?.restored ?? []) as string[];
+  const notes = [
+    attached.length ? `${attached.join(", ")} already had a login, so they can see this household now.` : "",
+    restored.length ? `${restored.join(", ")} had been removed before; access comes back when you send the invitation.` : "",
+  ].filter(Boolean);
+  return { ok: true, message: notes.join(" ") || "Added." };
 }
 
 const NO_ADULT: NewAdult = { name: "", email: "", phone: "", emergencyName: "", emergencyPhone: "" };
