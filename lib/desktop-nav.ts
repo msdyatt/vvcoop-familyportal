@@ -11,7 +11,7 @@
 
 export type NavIcon =
   | "today" | "messages" | "calendar" | "classes" | "family" | "photos" | "news" | "admin" | "back"
-  | "overview" | "people" | "comms" | "money" | "records" | "settings";
+  | "overview" | "people" | "comms" | "money" | "records" | "inventory" | "settings";
 
 export type SideItem = { id: string; label: string; href: string; icon: NavIcon };
 
@@ -60,6 +60,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   ] },
   { id: "money", label: "Money", hint: "Dues, expenses, tax summary", icon: "money", tabs: [{ id: "dues", label: "Dues" }, { id: "expenses", label: "Expenses" }, { id: "tax-summary", label: "Year-end tax summary" }] },
   { id: "records", label: "Records", hint: "Documents, library, vault, reports, compliance", icon: "records", tabs: [{ id: "documents", label: "Documents" }, { id: "library", label: "Library" }, { id: "reports", label: "Reports" }, { id: "vault", label: "Records vault" }, { id: "deadlines", label: "Compliance" }, { id: "activity", label: "Activity" }] },
+  { id: "inventory", label: "Inventory", hint: "What the co-op owns, who has it, usage", icon: "inventory", tabs: [{ id: "inventory", label: "Inventory" }] },
   { id: "settings", label: "Settings", hint: "Appearance, integrations, admin permissions", icon: "settings", tabs: [{ id: "appearance", label: "Appearance" }, { id: "integrations", label: "Integrations" }, { id: "permissions", label: "Admin permissions" }] },
 ];
 
